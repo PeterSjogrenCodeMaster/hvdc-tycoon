@@ -3,6 +3,6 @@
 // To share one table between friends, follow "Shared high-score table" in README.md,
 // then paste your Supabase project URL and publishable key below and commit.
 window.HVDC_ONLINE = {
-  url: '',   // e.g. 'https://abcdefghijklmnop.supabase.co'
-  key: ''    // the publishable key, e.g. 'sb_publishable_...' (never the secret key)
+  url: 'https://mmarhpyrsozyhcpxhbjw.supabase.co',   // e.g. 'https://abcdefghijklmnop.supabase.co'
+  key: 'sb_publishable_IsEBIHm9311ogthI7vjX-A_G0Xr6f27'    // the publishable key, e.g. 'sb_publishable_...' (never the secret key)
 };
