@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>HVDC Tycoon</title>
+<meta name="claude:search" content="A Rollercoaster Tycoon style isometric management game about building an offshore wind HVDC transmission link. Players order long-lead equipment, plan the export cable route, build onshore and offshore converter stations, charter vessels, install turbines and finally run a switching programme to energise the link. Retro bevelled tycoon interface over a pixel-styled coastal map with sea, platform and wind farm, plus a high-score table ranked by least money spent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--win:#3a5566;--win2:#2b4351;--hi:#86a6b9;--lo:#13212b;--gold:#ffd447;--tx:#eef4f7;--mu:#a9c1ce;--ok:#62d36f;--warn:#ffb340;--bad:#ff6b5f;--dc:#c27cff;--ac:#ff6b3d;--px:"Pixelify Sans","Trebuchet MS",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c1820;color:var(--tx);font:13px/1.4 Rubik,"Trebuchet MS",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{font:inherit;color:var(--tx);background:var(--win2);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);padding:6px 10px;cursor:pointer;border-radius:0;min-height:34px}
+button:active,button.on{border-color:var(--lo) var(--hi) var(--hi) var(--lo);background:#203646}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<style>
+canvas#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#top{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:5px;padding:5px 8px;padding-top:calc(5px + env(safe-area-inset-top));padding-left:calc(8px + env(safe-area-inset-left));padding-right:calc(8px + env(safe-area-inset-right));background:linear-gradient(#2e4a5b,#1e3442);border-bottom:2px solid var(--lo);z-index:5;flex-wrap:wrap}
+.brand{font:700 18px/1 var(--px);color:var(--gold);text-shadow:2px 2px 0 #000;white-space:nowrap;margin-right:4px}
+.brand span{color:#7fd8ff}
+.stat{background:#13232e;border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);padding:3px 8px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+#stMoney.neg{color:var(--bad)}
+#stWx.calm{color:#8ff0a0}#stWx.rough{color:var(--warn)}#stWx.storm{color:var(--bad)}
+.speeds{display:flex;gap:2px;margin-left:auto}
+.speeds button{padding:3px 8px;min-width:38px;font-size:12px}
+#bottom{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:3px;padding:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));background:linear-gradient(#1f3644,#14252f);border-top:2px solid var(--hi);z-index:5}
+#bottom button{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;max-width:78px;padding:4px 2px 3px;font-size:10.5px;line-height:1.1;gap:1px}
+#bottom svg{width:22px;height:22px}
+#advisor{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom));width:max-content;max-width:min(600px,94vw);background:rgba(18,33,43,.94);border:2px solid #4f6e82;padding:6px 12px;font-size:12.5px;z-index:4;cursor:pointer;box-shadow:3px 3px 0 #0007}
+#advisor b{color:var(--gold);font-family:var(--px);font-weight:500;margin-right:6px}
+#ticker{position:fixed;top:calc(52px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;align-items:center;pointer-events:none;width:min(560px,94vw)}
+.toast{background:#1b3040;border-left:5px solid var(--gold);padding:7px 11px;margin-top:5px;box-shadow:3px 3px 0 #0008;font-size:12.5px;animation:tin .25s;width:100%}
+.toast.bad{border-color:var(--bad)}.toast.good{border-color:var(--ok)}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}}
+</style>
+<canvas id="game"></canvas>
+<div id="top">
+  <div class="brand">HVDC<span>TYCOON</span></div>
+  <div class="stat" id="stMoney" title="Project cash">€0 M</div>
+  <div class="stat" id="stDate" title="Date (target: 30 Sep 2030)">1 Mar 2027</div>
+  <div class="stat" id="stWx" title="Significant wave height offshore">Hs 1.2 m</div>
+  <div class="speeds" id="speeds">
+    <button data-s="0" title="Pause (Space)">❚❚</button><button data-s="1" title="Normal: 3 s per day (1)">▶</button><button data-s="2" title="Fast: 1 s per day (2)">▶▶</button><button data-s="3" title="Very fast: 3 days per second (3)">▶▶▶</button>
+  </div>
+</div>
+<div id="ticker"></div>
+<div id="advisor"><b>Advisor</b><span id="advTxt">Welcome!</span></div>
+
+<style>
+#panel{position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));width:400px;max-height:calc(100vh - 150px);display:flex;flex-direction:column;z-index:6;background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);box-shadow:5px 5px 0 #0008}
+.wt{display:flex;align-items:center;gap:6px;background:linear-gradient(90deg,#8a2d1c,#b5512b);padding:4px 4px 4px 10px;border-bottom:2px solid var(--lo)}
+.wt span{flex:1;font:700 15px/1.1 var(--px);color:#fff3c4;text-shadow:1px 1px 0 #000}
+.wt button{padding:2px 9px;min-height:28px}
+#pb{overflow:auto;padding:9px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.intro{color:var(--mu);margin:0 0 9px;font-size:12.5px}
+.card{background:#2a4250;border:2px solid;border-color:#5d7d90 #182a35 #182a35 #5d7d90;padding:8px;margin-bottom:7px}
+.card.done{opacity:.7}.card.locked{background:#283944}
+.ch{display:flex;justify-content:space-between;gap:6px;align-items:flex-start}
+.ch b{font-weight:700}
+.chip{font-size:10.5px;padding:1px 7px;background:#4a5a63;white-space:nowrap;font-weight:500}
+.chip.avail{background:#2f7d3b}.chip.active{background:#b7791f}.chip.queued{background:#6b5aa8}.chip.done{background:#2d6a8a}.chip.wow{background:#9c3b3b}
+.cd{color:var(--mu);font-size:12px;margin:3px 0}
+.cm{font-size:12px;color:#d5e3ea}
+.miss{font-size:11.5px;color:#ffb7a8;margin-top:4px}
+.pbar{height:10px;background:#13212b;border:1px solid #0a141a;margin-top:6px;position:relative}
+.pbar i{display:block;height:100%;background:linear-gradient(#9af59b,#3fae4f);width:0}
+.cs{font-size:11.5px;color:#ffe08a;margin-top:3px}
+.btn.go{margin-top:7px;width:100%;background:#2f6b3a;font-weight:700}
+.btn.wide{width:100%;margin:4px 0 8px;font-weight:700}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.row .grow{flex:1}
+h4{margin:12px 0 6px;font:700 14px var(--px);color:var(--gold)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-size:12.5px;margin:6px 0}
+.kv b{text-align:right;font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:3px;margin:4px 0 8px}.seg button{flex:1;font-size:12px}.seg button.on{color:var(--gold);font-weight:700}
+.msg{font-size:12px;padding:5px 0;border-bottom:1px solid #2c4552}.msg i{color:var(--mu);font-style:normal;margin-right:6px}
+.msg.bad{color:#ffc4b8}.msg.good{color:#bff5c4}
+.sbar{display:grid;grid-template-columns:minmax(0,1fr) 120px 38px;gap:6px;align-items:center;font-size:12.5px;margin:4px 0}
+.sbar .pbar{margin:0}
+.gl dt{font-weight:700;color:#ffe08a;margin-top:6px}.gl dd{margin:0 0 2px;color:var(--mu);font-size:12.5px}
+@media (max-width:540px){.brand{display:none}#top{gap:3px;padding-left:5px;padding-right:5px}#top .stat{font-size:11px;padding:2px 4px}.speeds{gap:1px}.speeds button{min-width:28px;padding:2px 3px;font-size:10.5px;min-height:30px}}
+@media (max-width:760px){
+ #panel{left:0;right:0;width:auto;top:auto;bottom:calc(60px + env(safe-area-inset-bottom));max-height:56vh;box-shadow:0 -4px 0 #0006}
+ .brand{font-size:15px}.stat{font-size:12px;padding:2px 6px}
+ .speeds button{min-width:32px;padding:3px 5px}
+ #advisor{font-size:12px;bottom:calc(60px + env(safe-area-inset-bottom))}
+ body.panel-open #advisor{display:none}
+}
+#routebar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom));z-index:6;background:var(--win);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);padding:8px;width:min(560px,96vw);box-shadow:4px 4px 0 #0008}
+#routebar .rt{font:700 14px var(--px);color:var(--gold)}
+#routebar .rs{font-size:12px;color:var(--mu);margin:3px 0 6px}
+#routebar .row button{flex:1}
+</style>
+<div id="panel" class="hidden"><div class="wt"><span id="pt">Panel</span><button id="pclose" aria-label="Close">✕</button></div><div id="pb"></div></div>
+<div id="routebar" class="hidden"><div class="rt" id="rbT"></div><div class="rs" id="rbS"></div><div class="row"><button data-act="route:auto">Auto-route</button><button data-act="route:undo">Undo</button><button data-act="route:clear">Clear</button><button data-act="route:stop" style="background:#2f6b3a">Done</button></div></div>
+
+<div id="bottom">
+  <button data-open="sites"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6" fill="none" stroke="#ffd447" stroke-width="2"/></svg>Sites</button>
+  <button data-open="procure"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8" fill="none" stroke="#e9c27a" stroke-width="2"/></svg>Procure</button>
+  <button data-open="crews"><svg viewBox="0 0 24 24"><path d="M6 11a6 6 0 0112 0zM4 11h16M9 15a3 3 0 006 0M12 5V3" fill="none" stroke="#ffb340" stroke-width="2"/></svg>Crews</button>
+  <button data-open="route"><svg viewBox="0 0 24 24"><path d="M3 18c4 0 4-12 9-12s5 12 9 12" fill="none" stroke="#c27cff" stroke-width="2.4"/><circle cx="3" cy="18" r="2" fill="#c27cff"/><circle cx="21" cy="18" r="2" fill="#c27cff"/></svg>Route</button>
+  <button data-open="comm"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="#ffd447"/></svg>Energise</button>
+  <button data-open="progress"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="#62d36f" stroke-width="2.4"/></svg>Progress</button>
+  <button data-open="news"><svg viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M7 9h7M7 13h7M7 16h4" fill="none" stroke="#a9c1ce" stroke-width="2"/></svg>News</button>
+  <button data-open="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#7fd8ff" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17v.5" fill="none" stroke="#7fd8ff" stroke-width="2"/></svg>Help</button>
+</div>
+
+<style>
+#modal{position:fixed;inset:0;background:rgba(4,10,15,.8);z-index:20;display:flex;align-items:center;justify-content:center;padding:12px}
+.mbox{width:min(640px,100%);max-height:92vh;overflow:auto;background:var(--win);border:3px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);box-shadow:8px 8px 0 #000a}
+.mbox .wt span{font-size:18px}
+.mc{padding:14px 16px}
+.mc h1{font:700 34px/1.05 var(--px);color:var(--gold);text-shadow:3px 3px 0 #000;margin:4px 0 8px}
+.mc h1 span{color:#7fd8ff}
+.mc p{font-size:14px;margin:8px 0}
+.mc ul{padding-left:18px;margin:8px 0;font-size:13.5px}.mc li{margin:5px 0}
+.mc .small{font-size:11.5px;color:var(--mu)}
+.mbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.mbtns button{flex:1;font-weight:700;min-height:44px;font-size:14px}
+.stars{font-size:34px;color:var(--gold);letter-spacing:4px;text-shadow:2px 2px 0 #000}
+input{font:16px Rubik,system-ui,sans-serif;color:var(--tx);background:#0f1c24;border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);padding:8px 10px;min-height:44px;-webkit-user-select:text;user-select:text;flex:1}
+input:focus-visible{outline:2px solid var(--gold)}
+.hsform{background:#22394a;border:2px solid #4f6e82;padding:10px;margin:10px 0}.hsform label{display:block;font-weight:700;margin-bottom:6px}
+.copy{font:500 13px var(--px);color:#cfe3ee;margin:-4px 0 8px}
+.scoreT.hs th{text-align:left;font-size:11.5px;color:var(--mu);padding:4px;border-bottom:2px solid #4f6e82}.scoreT.hs td:last-child{color:var(--gold)}.scoreT.hs tr.me td{background:#3d4a1f}.scoreT.hs small{color:var(--mu);font-weight:400}
+.scoreT{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}.scoreT td{padding:5px 4px;border-bottom:1px solid #2c4552}.scoreT td:last-child{text-align:right;font-weight:700}
+.chain{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font:500 12px var(--px);margin:8px 0}
+.chain span{background:#13232e;border:1px solid #4f6e82;padding:3px 6px}
+</style>
+<div id="modal" class="hidden"><div class="mbox" id="mbox"></div></div>
+
+<style>
+#sld{position:fixed;inset:0;z-index:15;background:#0b151c;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.sldtop{display:flex;align-items:center;gap:6px;padding:6px 8px;background:linear-gradient(90deg,#8a2d1c,#b5512b);border-bottom:2px solid #000;flex-wrap:wrap}
+.sldtop b{flex:1;font:700 16px var(--px);color:#fff3c4;text-shadow:1px 1px 0 #000;min-width:180px}
+.sldmain{flex:1;display:flex;min-height:0}
+#sldsvg{flex:1;overflow:auto;background:#0e1d26;-webkit-overflow-scrolling:touch}
+#sldsvg svg{display:block;width:100%;min-width:760px;height:auto}
+.sldside{width:330px;background:var(--win);border-left:2px solid var(--lo);display:flex;flex-direction:column;overflow:auto;padding:10px;gap:8px}
+.ro{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.ro div{background:#0f1c24;border:2px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);padding:5px 7px}
+.ro small{display:block;color:var(--mu);font-size:10.5px}.ro b{font:700 18px var(--px);font-variant-numeric:tabular-nums}
+#sStep{background:#13232e;border:2px solid #4f6e82;padding:8px;font-size:13px;min-height:64px}
+#sStep .sn{font:700 13px var(--px);color:var(--gold)}
+#sStep ol{margin:6px 0 0;padding-left:20px;font-size:12px;color:var(--mu)}#sStep li.ok{color:#9be8a6}#sStep li.cur{color:#fff;font-weight:700}
+.sbtns{display:flex;flex-direction:column;gap:6px}.sbtns button{font-weight:700;min-height:42px}
+.sbtns button.hl{animation:pulse 1s infinite;border-color:var(--gold)}
+@keyframes pulse{50%{box-shadow:0 0 0 4px rgba(255,212,71,.55)}}
+#sLog{font-size:12px;display:flex;flex-direction:column;gap:3px}
+#sLog div{padding:4px 6px;background:#203543;border-left:3px solid #6a8798}
+#sLog .ok{border-color:var(--ok)}#sLog .warn{border-color:var(--warn);color:#ffe2b0}#sLog .bad{border-color:var(--bad);color:#ffc9c0;background:#3a2222}
+.dev{cursor:pointer}.dev:hover .hit{fill:rgba(255,255,255,.07)}
+.ring{fill:none;stroke:#ffd447;stroke-width:3;animation:ringp 1s infinite}
+@keyframes ringp{50%{stroke-opacity:.15}}
+.spin{animation:spin 1.4s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:760px){.sldmain{flex-direction:column}.sldside{width:auto;border-left:0;border-top:2px solid var(--lo);max-height:46vh}#sldsvg{flex:1 1 auto}}
+</style>
+<div id="sld" class="hidden">
+  <div class="sldtop"><b>Switching programme · first energisation</b><button id="sPeek">Show programme</button><button id="sHint">Hint</button><button id="sClose">Close</button></div>
+  <div class="sldmain">
+    <div id="sldsvg"></div>
+    <div class="sldside">
+      <div class="ro"><div><small>Grid AC</small><b id="rAC">400 kV</b></div><div><small>DC link</small><b id="rDC">±0 kV</b></div><div><small>Offshore 66 kV</small><b id="r66">0 kV</b></div><div><small>Power to shore</small><b id="rP">0 MW</b></div></div>
+      <div id="sStep"></div>
+      <div class="sbtns"><button id="sPTW" data-dev="PTW">Permit-to-work board · 14 active permits</button><button id="sREL" data-dev="REL">Release turbines &amp; ramp power</button></div>
+      <div id="sLog"></div>
+    </div>
+  </div>
+</div>
+
+<script src="leaderboard-config.js" onerror="this.remove()"></script>
+<script>
+{
+'use strict';
+// ================= helpers =================
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+let seed=7;const srand=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const fmtM=v=>{const n=v<0?'−':'';v=Math.abs(v);return n+'€'+(v>=1000?(v/1000).toFixed(2)+' bn':(v>=100?v.toFixed(0):v.toFixed(1))+' M');};
+const DAYMS=86400000,START=Date.UTC(2027,2,1),DEADLINE=Math.round((Date.UTC(2030,8,30)-START)/DAYMS);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dateOf=d=>new Date(START+d*DAYMS);
+const fmtDate=d=>{const t=dateOf(d);return t.getUTCDate()+' '+MON[t.getUTCMonth()]+' '+t.getUTCFullYear();};
+const doy=d=>{const t=dateOf(d);return (t-Date.UTC(t.getUTCFullYear(),0,1))/DAYMS;};
+const _sc={};
+function shade(hex,f){const k=hex+f;if(_sc[k])return _sc[k];const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;if(f>=1){r+=(255-r)*(f-1);g+=(255-g)*(f-1);b+=(255-b)*(f-1);}else{r*=f;g*=f;b*=f;}return _sc[k]=`rgb(${r|0},${g|0},${b|0})`;}
+
+// ================= world constants =================
+const HW=32,HH=16,TH=32,MW=64,MH=24;
+const KM_ON=2.5,KM_OFF=8,KM_HDD=1.2,CREDIT=900,RATED=900;
+const T={GRASS:0,FARM:1,FOREST:2,ROAD:3,VILLAGE:4,WET:5,RIVER:6,SAND:7,SEA:8,QUAY:9,PAD:10};
+const F={LANE:1,PIPE:2,TELE:4,NATURA:8,BOULDER:16,SANDW:32};
+const COAST=[];for(let y=0;y<MH;y++)COAST[y]=27+Math.round(1.4*Math.sin(y*.45)+.7*Math.sin(y*1.3+1));
+const MAP=new Array(MW*MH);
+const tile=(x,y)=>(x<0||y<0||x>=MW||y>=MH)?null:MAP[y*MW+x];
+(function gen(){
+ for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const c=COAST[y];let t,d=0;if(x<c-2)t=T.GRASS;else if(x<c)t=T.SAND;else{t=T.SEA;d=clamp((x-c)/24,0,1);}MAP[y*MW+x]={t,f:0,d,v:srand()};}
+ const set=(x,y,t)=>{const k=tile(x,y);if(k&&k.t!==T.SEA&&k.t!==T.SAND)k.t=t;};
+ const rect=(x0,y0,x1,y1,t)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)set(x,y,t);};
+ rect(0,0,6,6,T.FARM);rect(11,16,18,23,T.FARM);rect(0,15,5,16,T.FARM);rect(22,19,25,23,T.FARM);
+ rect(1,17,6,23,T.FOREST);rect(10,0,14,5,T.FOREST);rect(19,12,20,15,T.FOREST);rect(23,0,25,2,T.FOREST);
+ rect(16,0,21,2,T.VILLAGE);
+ for(let x=8;x<MW;x++){const y=Math.round(2.6+(x-7)*.22);const k=tile(x,y);if(!k||k.t===T.SEA)break;k.t=T.RIVER;}
+ for(let y=4;y<=7;y++)for(let x=23;x<=25;x++){const k=tile(x,y);if(k&&k.t!==T.RIVER&&k.t!==T.SAND&&k.t!==T.SEA)k.t=T.WET;}
+ for(let x=0;x<=23;x++)set(x,17,T.ROAD);
+ for(let y=0;y<=17;y++)set(7,y,T.ROAD);
+ for(let y=3;y<=16;y++)set(21,y,T.ROAD);
+ for(let y=8;y<=14;y++)for(let x=1;x<=5;x++)MAP[y*MW+x].t=T.PAD;
+ for(let y=18;y<=22;y++)for(let x=19;x<COAST[y];x++)MAP[y*MW+x].t=T.QUAY;
+ for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const k=MAP[y*MW+x];if(k.t!==T.SEA)continue;
+  const lx=x-Math.floor(y/6);if(lx===33||lx===34)k.f|=F.LANE;
+  if(x===30+Math.round(y*.7))k.f|=F.PIPE;
+  if(x>=29&&y===4+Math.round((x-29)*.94))k.f|=F.TELE;
+  if(x>=36&&x<=39&&y>=6&&y<=11)k.f|=F.NATURA;
+  if(x>=31&&x<=34&&y>=13&&y<=17)k.f|=F.BOULDER;
+  if(x>=38&&x<=41&&y>=1&&y<=5)k.f|=F.SANDW;}
+})();
+const PIPE_PTS=[];for(let y=-.5;y<=24;y+=.5)PIPE_PTS.push([30.5+y*.7,y+.5]);
+const TELE_PTS=[];for(let x=29;x<=50;x+=.5){const y=4.5+(x-29)*.94;if(y>24)break;TELE_PTS.push([x+.5,y]);}
+const TREES=[],HOUSES=[];
+for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const k=MAP[y*MW+x];
+ if(k.t===T.FOREST){const n=1+(srand()<.6?1:0);for(let i=0;i<n;i++)TREES.push({x:x+.2+srand()*.6,y:y+.2+srand()*.6,s:.75+srand()*.45,c:srand()<.5});}
+ else if((k.t===T.GRASS||k.t===T.FARM)&&srand()<.05&&!(x>=7&&x<=18&&y>=6&&y<=16)&&!(x<=6&&y>=7&&y<=15))TREES.push({x:x+.5,y:y+.5,s:.7+srand()*.3,c:srand()<.5});
+ else if(k.t===T.VILLAGE)HOUSES.push({x:x+.5,y:y+.5,r:['#b5452f','#7d3f2b','#3f5d7a','#a5602f'][Math.floor(srand()*4)]});}
+const PYLONS=[[.5,1.5],[.5,5],[.5,21.5],[.5,18]];
+const SITES={
+ grid:{n:'Grid substation 400 kV',r:[1,8,5,7],c:[3,11],d:'The TSO’s existing 400 kV substation. Add a new line bay and a short 400 kV cable to the converter station.'},
+ oncs:{n:'Onshore converter station',r:[8,7,10,9],c:[13,11],d:'Converts between 400 kV AC and ±320 kV DC. Earthing and slabs first, then buildings; then AIS, converter transformers, MMC valves, DC equipment, cooling and control.'},
+ cable:{n:'Export cable',r:null,c:[25,11.5],d:'Two ±320 kV XLPE cables plus fibre: onshore duct bank, landfall HDD under the dunes, ~120 km subsea, buried and rock-protected at crossings.'},
+ yard:{n:'Fabrication yard & harbour',r:[19,18,9,5],c:[22,20],d:'The offshore topside is fabricated, fitted out and pre-commissioned here before sail-away. Also the marshalling harbour for monopiles, turbines and cables.'},
+ offcs:{n:'Offshore converter platform',r:[41.5,9.5,4,4],c:[43.5,11.5],d:'Steel jacket in ~40 m of water. The topside rectifies the wind farm’s 66 kV AC to ±320 kV DC and forms the offshore grid.'},
+ wf:{n:'Wind farm',r:[46.5,.5,16.5,21.5],c:[54.5,11],d:'60 × 15 MW turbines in 12 strings of five, connected at 66 kV straight into the converter platform.'},
+ comm:{n:'Commissioning',r:null,c:[13,11],d:'Site acceptance tests on every subsystem, then the energisation switching programme.'}
+};
+const inR=(x,y,r)=>r&&x>=r[0]&&x<r[0]+r[2]&&y>=r[1]&&y<r[1]+r[3];
+const ON_S=[18,11],TJB=[COAST[11]-3,11],HDD_X=[COAST[11]+2,11],OFF_T=[[41,10],[41,11],[41,12]];
+const BLOCKS=[{id:'N',rows:[1.5,3,4.5,6]},{id:'C',rows:[8.5,10,11.5,13]},{id:'S',rows:[15.5,17,18.5,20]}];
+const WX=[48.5,51.5,54.5,57.5,60.5];
+const TURB=[];BLOCKS.forEach((B,bi)=>B.rows.forEach((ry,r)=>WX.forEach((wx,i)=>TURB.push({b:B.id,s:bi*4+r,x:wx,y:ry,ph:srand()*6.3}))));
+
+// ================= game data =================
+const CREWS={
+ civ:{n:'Civil crews',s:'civil crew',rate:.04,hire:.5,start:2,max:6},
+ ei:{n:'E&I crews',s:'E&I crew',rate:.05,hire:.5,start:2,max:6},
+ com:{n:'Commissioning teams',s:'commissioning team',rate:.04,hire:.4,start:1,max:4},
+ sup:{n:'Survey & support vessels',s:'support vessel',rate:.05,hire:1,start:0,max:2,v:1,hs:3},
+ clv:{n:'Cable-lay vessels',s:'cable-lay vessel',rate:.15,hire:3,start:0,max:2,v:1,hs:2.5},
+ hlv:{n:'Heavy-lift vessels',s:'heavy-lift vessel',rate:.3,hire:5,start:0,max:2,v:1,hs:2},
+ wtiv:{n:'Jack-up installation vessels',s:'jack-up vessel',rate:.22,hire:4,start:0,max:2,v:1,hs:2.5}
+};
+const CICON={civ:'👷',ei:'🔧',com:'🧪',sup:'🛥',clv:'🚢',hlv:'🏗',wtiv:'⚓'};
+const QA={lean:{n:'Lean',oh:0,inc:.0014,def:.45},std:{n:'Standard',oh:.05,inc:.0006,def:.28},robust:{n:'Robust',oh:.12,inc:.00022,def:.12}};
+let RS={onT:0,offT:0,forest:0,road:0,river:0,lane:0,pipe:0,tele:0,boulder:0,sandw:0,km:0,cross:0};
+const ITEMS=[
+ {id:'GRIDEQ',n:'400 kV bay equipment (grid)',lead:240,cost:10,note:'Breaker, disconnectors, earth switch, CT/VT, arresters, protection panels.'},
+ {id:'AIS',n:'400 kV AIS for the OnCS AC yard',lead:300,cost:18,note:'Breakers, disconnectors, earth switches, CT/VT, arresters, pre-insertion resistor and bypass switch.'},
+ {id:'TX1',n:'Onshore converter transformers',lead:600,cost:70,note:'3 × single-phase units plus a spare. Longest lead item in the project.'},
+ {id:'VLV1',n:'MMC valves & arm reactors (OnCS)',lead:480,cost:140,note:'Half-bridge IGBT submodules with capacitors, valve-base electronics.'},
+ {id:'DCEQ1',n:'DC yard equipment (OnCS)',lead:360,cost:35,note:'DC disconnectors & earth switches, DC dividers, zero-flux CTs, arresters, cable sealing ends.'},
+ {id:'CP1',n:'Control, protection & cooling (OnCS)',lead:360,cost:40,note:'Redundant C&P, valve cooling skids, dry coolers, LVAC, UPS.'},
+ {id:'CABLE',n:'±320 kV HVDC cable + fibre',lead:()=>300+Math.round(RS.km*.6),cost:()=>Math.round(RS.km*1.6),route:1,note:'Two extruded XLPE cables made in long factory lengths. Length comes from your route.'},
+ {id:'JACKET',n:'Platform jacket & piles',lead:420,cost:110,note:'Four-legged steel jacket for ~40 m water depth.'},
+ {id:'STEEL',n:'Topside steel',lead:200,cost:80,note:'Plates, beams and deck panels for the topside.'},
+ {id:'TX2',n:'Offshore converter transformers',lead:600,cost:75,note:'Compact units designed for platform motion and a marine atmosphere.'},
+ {id:'VLV2',n:'MMC valves (OffCS)',lead:480,cost:150,note:'Offshore valve towers, seismically and motion-qualified.'},
+ {id:'GIS',n:'66 kV GIS & offshore DC equipment',lead:330,cost:45,note:'Gas-insulated switchgear for 12 array strings, plus DC switchgear. Ships with SF₆ as dangerous goods.'},
+ {id:'MP',n:'Monopiles & transition pieces ×60',lead:360,cost:540,note:'XXL monopiles, ~10 m diameter.'},
+ {id:'ARRAY',n:'66 kV array cables (12 strings)',lead:300,cost:110,note:'Three-core 66 kV cables with fibre.'},
+ {id:'WTG',n:'Wind turbines 60 × 15 MW',lead:450,cost:1350,note:'Nacelles, towers and ~115 m blades.'}
+];
+const TASKS=[
+ {id:'G1',site:'grid',n:'Bay extension civils & earthing',crew:'civ',d:45,c:4,desc:'Extend the substation earth grid and cast foundations for the new bay.'},
+ {id:'G2',site:'grid',n:'Install 400 kV line bay',crew:'ei',d:40,c:3,req:['G1'],items:['GRIDEQ'],desc:'Breaker, disconnector, earth switch, CT/VT and surge arresters.'},
+ {id:'G3',site:'grid',n:'Protection & SCADA integration',crew:'ei',d:30,c:2,req:['G2'],desc:'Line differential and busbar protection, signals to the TSO control centre.'},
+ {id:'G4',site:'grid',n:'400 kV AC cable to the OnCS',crew:'civ',d:60,c:22,req:['G1','O5'],desc:'Short underground 400 kV cable from the new bay to the converter AC yard.'},
+ {id:'O1',site:'oncs',n:'Site preparation & piling',crew:'civ',d:90,c:30,desc:'Clearance, levelling, soil improvement, drainage, roads and security fence.'},
+ {id:'O2',site:'oncs',n:'Earthing grid',crew:'civ',d:40,c:6,req:['O1'],desc:'Buried copper mesh and earth rods, sized for fault current and step/touch voltages.'},
+ {id:'O3',site:'oncs',n:'Transformer slabs, oil pits & firewalls',crew:'civ',d:70,c:12,req:['O2'],desc:'Reinforced slabs with oil containment and fire walls between units.'},
+ {id:'O4',site:'oncs',n:'Valve hall & buildings',crew:'civ',d:180,c:80,req:['O2'],desc:'Steel-framed, EMC-screened valve hall, control & service building.'},
+ {id:'O5',site:'oncs',n:'AC yard foundations & gantries',crew:'civ',d:50,c:8,req:['O2'],desc:'Equipment plinths, cable trenches and steel gantries.'},
+ {id:'O6',site:'oncs',n:'Install AC yard AIS',crew:'ei',d:60,c:6,req:['O5'],items:['AIS'],desc:'400 kV breaker, disconnectors, earth switches, CT/VT, arresters, pre-insertion resistor with bypass switch.'},
+ {id:'O7',site:'oncs',n:'Install converter transformers',crew:'ei',d:75,c:10,req:['O3'],items:['TX1'],desc:'Heavy-haul delivery, assembly, vacuum oil filling and dry-out.'},
+ {id:'O8',site:'oncs',n:'Install MMC valves & arm reactors',crew:'ei',d:120,c:20,req:['O4'],items:['VLV1'],desc:'Erect suspended valve towers holding thousands of IGBT submodules.'},
+ {id:'O9',site:'oncs',n:'Install DC equipment',crew:'ei',d:60,c:8,req:['O4'],items:['DCEQ1'],desc:'DC disconnectors & earth switches, voltage dividers, zero-flux CTs, arresters, cable sealing ends.'},
+ {id:'O10',site:'oncs',n:'Valve cooling & auxiliary systems',crew:'ei',d:70,c:10,req:['O4'],items:['CP1'],desc:'De-ionised water cooling, dry coolers, LVAC, UPS, diesel generator, fire detection.'},
+ {id:'O11',site:'oncs',n:'Control & protection system',crew:'ei',d:60,c:6,req:['O8','O10'],items:['CP1'],desc:'Redundant C&P cubicles, fibre links to the valve-base electronics, SCADA/HMI.'},
+ {id:'C0',site:'cable',n:'Route survey & UXO survey',crew:'sup',d:60,c:12,route:1,m:1,desc:'Geophysical, geotechnical and magnetometer surveys along the confirmed corridor.'},
+ {id:'C1',site:'cable',n:'Onshore ducts & joint bays',crew:'civ',d:()=>20+RS.onT*8,c:()=>RS.onT*2+RS.forest*2+RS.road*3+RS.river*6,req:['C0'],desc:'Open-cut duct bank, HDD under roads and rivers, joint bays along the route.'},
+ {id:'C2',site:'cable',n:'Landfall HDD',crew:'civ',d:75,c:18,req:['C0'],desc:'Horizontal directional drilling under the dunes so the beach is never dug up.'},
+ {id:'C3',site:'cable',n:'Pull land cables & jointing',crew:'ei',d:()=>20+RS.onT*5,c:()=>6+RS.onT,req:['C1'],items:['CABLE'],desc:'Pull both DC cables and fibre into the ducts; make the land joints.'},
+ {id:'C4',site:'cable',n:'UXO & boulder clearance, pre-lay grapnel',crew:'sup',d:()=>15+S.uxo*4+RS.boulder*4,c:()=>8+S.uxo*1.5+RS.boulder*3,req:['C0'],m:1,desc:'Clear unexploded ordnance and boulders, then a grapnel run to remove debris.'},
+ {id:'C5',site:'cable',n:'Lay offshore export cable',crew:'clv',d:()=>10+RS.offT*2.5,c:()=>15+RS.offT*1.5,req:['C4','C2','P1'],items:['CABLE'],m:1,desc:'Pull in through the HDD duct, then lay both cables bundled out to the platform.'},
+ {id:'C6',site:'cable',n:'Burial & crossing protection',crew:'sup',d:()=>10+RS.offT*2+RS.cross*6+RS.lane*2,c:()=>10+RS.offT*1.2+RS.pipe*8+RS.tele*5+RS.lane*4+RS.sandw*4,req:['C5'],m:1,desc:'Jet-trench to target depth; rock berms over the pipeline and cable crossings.'},
+ {id:'C7',site:'cable',n:'Transition joints at landfall',crew:'ei',d:30,c:4,req:['C3','C5'],desc:'Joint the subsea cables to the land cables in the transition joint bay.'},
+ {id:'C8',site:'cable',n:'J-tube pull-in & hang-off',crew:'sup',d:20,c:6,req:['C5','P2'],m:1,desc:'Pull the cables up the J-tubes into the platform and terminate them.'},
+ {id:'Y1',site:'yard',n:'Topside steel structure & decks',crew:'civ',d:220,c:55,items:['STEEL'],desc:'Fabricate the multi-deck topside module.'},
+ {id:'Y2',site:'yard',n:'Topside earthing & transformer deck',crew:'civ',d:45,c:7,req:['Y1'],desc:'Equipotential bonding to the steel structure, transformer foundations and oil containment.'},
+ {id:'Y3',site:'yard',n:'Install offshore transformers',crew:'ei',d:60,c:8,req:['Y2'],items:['TX2'],desc:'Skid in and sea-fasten the transformers, oil fill and dry-out.'},
+ {id:'Y4',site:'yard',n:'Install offshore MMC valves',crew:'ei',d:110,c:18,req:['Y1'],items:['VLV2'],desc:'Valve towers designed for platform motion and salty air.'},
+ {id:'Y5',site:'yard',n:'Install 66 kV GIS & DC equipment',crew:'ei',d:70,c:10,req:['Y2'],items:['GIS'],desc:'Compact switchgear for the 12 array strings, plus DC switchgear.'},
+ {id:'Y6',site:'yard',n:'Platform systems',crew:'ei',d:90,c:35,req:['Y1'],desc:'HVAC, seawater cooling, diesel generators, helideck, crane, accommodation, fire & safety.'},
+ {id:'Y7',site:'yard',n:'Yard pre-commissioning',crew:'com',d:60,c:6,req:['Y3','Y4','Y5','Y6'],desc:'Test everything that can be tested onshore before sail-away.'},
+ {id:'P1',site:'offcs',n:'Install jacket & piles',crew:'hlv',d:30,c:22,items:['JACKET'],m:1,desc:'The heavy-lift vessel sets the jacket on the seabed and drives the piles.'},
+ {id:'P2',site:'offcs',n:'Sail-away & topside installation',crew:'hlv',d:25,c:28,req:['P1','Y7'],m:1,desc:'Transport the ~15,000 t topside and lift it onto the jacket.'},
+ {id:'P3',site:'offcs',n:'Offshore hook-up & completion',crew:'ei',d:90,c:25,req:['P2'],m:1,hs:3,desc:'Reconnect what was split for transport, finish outfitting. Walk-to-work from a service vessel.'},
+ ...BLOCKS.flatMap(B=>[
+  {id:`W${B.id}1`,site:'wf',n:`Monopiles & TPs, block ${B.id}`,crew:'hlv',d:55,c:55,items:['MP'],m:1,desc:'Drive 20 monopiles behind bubble curtains, then set the transition pieces.'},
+  {id:`W${B.id}2`,site:'wf',n:`Array cables, block ${B.id}`,crew:'clv',d:45,c:28,req:[`W${B.id}1`,'P2'],items:['ARRAY'],m:1,desc:'Lay and bury four 66 kV strings and pull them into the turbines and the platform.'},
+  {id:`W${B.id}3`,site:'wf',n:`Install turbines, block ${B.id}`,crew:'wtiv',d:75,c:40,req:[`W${B.id}1`],items:['WTG'],m:1,desc:'The jack-up installs tower, nacelle and three blades on 20 foundations.'}]),
+ {id:'K1',site:'comm',n:'Grid bay SAT',crew:'com',d:20,c:1.5,req:['G3','G4'],test:1,desc:'Breaker timing, protection secondary injection, CT/VT polarity, end-to-end with the TSO.'},
+ {id:'K2',site:'comm',n:'Converter transformer tests',crew:'com',d:25,c:1.5,req:['O7'],test:1,desc:'Ratio, winding resistance, insulation, SFRA, oil DGA.'},
+ {id:'K3',site:'comm',n:'AC yard & earthing tests',crew:'com',d:20,c:1,req:['O6'],test:1,desc:'Earth grid impedance, step & touch voltages, breaker timing, interlocks.'},
+ {id:'K4',site:'comm',n:'Valve & cooling commissioning',crew:'com',d:35,c:2,req:['O8','O10'],test:1,desc:'Flush and pressure-test cooling, water conductivity, low-voltage submodule tests.'},
+ {id:'K5',site:'comm',n:'C&P end-to-end tests',crew:'com',d:30,c:2,req:['O11','O9','O6'],test:1,desc:'Signal checks, protection functions, interlocking, redundancy changeover.'},
+ {id:'K6',site:'comm',n:'HVDC cable after-installation tests',crew:'com',d:20,c:2,req:['C6','C7','C8'],test:1,desc:'DC withstand voltage test, sheath test, TDR fingerprint, fibre OTDR.'},
+ {id:'K7',site:'comm',n:'Offshore station commissioning',crew:'com',d:45,c:4,req:['P3'],test:1,desc:'Transformers, GIS, valves, cooling and auxiliary systems tested offshore.'},
+ {id:'K8',site:'comm',n:'Array tests & turbine pre-commissioning',crew:'com',d:30,c:3,req:['WN2','WC2','WS2','WN3','WC3','WS3'],test:1,desc:'VLF and insulation tests on all 12 strings; turbine mechanical completion.'}
+];
+const DEFECTS={K1:'CT polarity reversed on one phase — the differential would mis-operate',K2:'SFRA trace on T1 phase B deviates from the factory fingerprint',K3:'touch voltage over the limit near the AC yard fence — extra earth rods needed',K4:'cooling water conductivity too high — re-flush and replace the ion-exchange resin',K5:'interlock logic error: ES-D1 could close with DS-D1 closed',K6:'breakdown at an onshore joint during the DC withstand test — joint remade',K7:'SF₆ density alarm on GIS bay 3 — flange resealed',K8:'string C2 insulation resistance low — termination replaced'};
+const TK={},IT={};TASKS.forEach(t=>TK[t.id]=t);ITEMS.forEach(i=>IT[i.id]=i);
+const SITE_ORDER=['grid','oncs','cable','yard','offcs','wf','comm'];
+
+// ================= state =================
+let S;
+function newSLD(){return{PTW:false,ES_G:true,DS_G:false,CB_G:false,ES_A:true,CB_A:false,BY_A:false,V1:'off',ES_D1:true,DS_D1:false,ES_D2:true,DS_D2:false,V2:'off',ES_66:true,CB_N:false,CB_C:false,CB_S:false,REL:false,udc:0,u66:0,p:0,log:[],peek:false};}
+function newState(){
+ const s={v:1,day:0,money:5400,spent:0,speed:1,crews:{},qa:'std',items:{},tasks:{},queue:[],route:{on:[],off:[],confirmed:false},uxo:0,hs:1.4,hsN:0,storm:0,good:0,msgs:[],incidents:0,defects:0,sldMinor:0,sldPen:0,hints:0,ev:{},idle:{},sld:newSLD(),phase:'build',revenue:0,ld:0,wonDay:null,score:null,over:false,started:false};
+ for(const k in CREWS){s.crews[k]=CREWS[k].start;s.idle[k]=0;}
+ ITEMS.forEach(i=>s.items[i.id]={st:'none',rem:0,paid:0,cost:0,lead:1});
+ TASKS.forEach(t=>s.tasks[t.id]={st:'locked',p:0,hold:0,extra:0,wow:false,def:false});
+ return s;}
+S=newState();
+const UI={panel:null,sig:'',route:null,hover:null,preview:null,modal:false,sldOpen:false,sldBusy:false,hintDev:[],lastSpeed:1};
+const A={t:0,rot:0,workers:{},anims:[],confetti:[]};
+const val=v=>typeof v==='function'?v():v;
+const tDays=t=>Math.max(1,Math.round(val(t.d)))+S.tasks[t.id].extra;
+const tCost=t=>Math.round(val(t.c)*10)/10;
+const iCost=i=>Math.round(val(i.cost));
+const iLead=i=>Math.round(val(i.lead));
+function dayFrac(){return(S.started&&!UI.modal&&!S.over&&S.speed>0&&typeof acc==='number')?clamp(acc/MSPD[S.speed],0,1):0;}
+function vp(id){const st=S.tasks[id];if(st.st!=='active'||st.hold>0||st.wow)return prog(id);return Math.min(1,st.p+dayFrac()/tDays(TK[id]));}
+const prog=id=>{const s=S.tasks[id];return s.st==='done'?1:(s.st==='active'||s.st==='queued')?s.p:0;};
+const done=id=>S.tasks[id].st==='done';
+const act=id=>S.tasks[id].st==='active';
+const hold=(id,d)=>{S.tasks[id].hold+=d;};
+const hsLim=t=>t.hs||CREWS[t.crew].hs||3;
+function missing(t){const m=[];(t.req||[]).forEach(r=>{if(!done(r))m.push(TK[r].n);});(t.items||[]).forEach(r=>{if(S.items[r].st!=='delivered')m.push('📦 '+IT[r].n);});if(t.route&&!S.route.confirmed)m.push('confirmed cable route');return m;}
+function inUse(c){let n=0;for(const t of TASKS)if(t.crew===c&&S.tasks[t.id].st==='active')n++;return n;}
+function spend(v){S.money-=v;S.spent+=v;}
+function siteProg(id){let a=0,b=0;for(const t of TASKS)if(t.site===id){const d=Math.max(1,val(t.d));a+=prog(t.id)*d;b+=d;}return b?a/b:0;}
+function totalProg(){let a=0,b=0;for(const t of TASKS){const d=Math.max(1,val(t.d));a+=prog(t.id)*d;b+=d;}return a/b;}
+
+// ================= route =================
+let RP={on:[],off:[]};
+function routeCost(seg,x,y){const k=tile(x,y);if(!k)return Infinity;
+ if(seg==='on'){if(x<18)return Infinity;if([T.SEA,T.SAND,T.VILLAGE,T.WET,T.QUAY,T.PAD].includes(k.t))return Infinity;return 6+(k.t===T.FOREST?2:k.t===T.ROAD?3:k.t===T.RIVER?6:0);}
+ if(k.t!==T.SEA||(k.f&F.NATURA)||x>45||(x>=42&&x<=44&&y>=10&&y<=12))return Infinity;
+ let c=17;if(k.f&F.LANE)c+=4;if(k.f&F.PIPE)c+=8;if(k.f&F.TELE)c+=5;if(k.f&F.BOULDER)c+=3;if(k.f&F.SANDW)c+=4;return c;}
+function forbidWhy(seg,x,y){const k=tile(x,y);if(!k)return'Outside the map.';
+ if(seg==='on'){if(k.t===T.VILLAGE)return'Village — no cable through people’s gardens.';if(k.t===T.WET)return'Protected wetland — not permitted.';if(k.t===T.SAND)return'Dunes: the landfall is crossed by HDD. End the land route at the joint bay.';if(k.t===T.SEA)return'That’s the sea — draw the offshore segment for that.';return'Not a permitted cable corridor.';}
+ if(k.t!==T.SEA)return'The offshore segment must stay at sea.';if(k.f&F.NATURA)return'Natura 2000 reef — protected habitat, no cable allowed.';if(x>45)return'Inside the wind farm lease — keep the export cable out.';return'Not a permitted corridor.';}
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+function findPath(seg,from,targets,avoid){
+ const N=MW*MH,dist=new Float64Array(N).fill(Infinity),prev=new Int32Array(N).fill(-1),fin=new Uint8Array(N);
+ const s=from[1]*MW+from[0];dist[s]=0;const tset=new Set(targets.map(([x,y])=>y*MW+x));const used=new Set((avoid||[]).map(([x,y])=>y*MW+x));used.delete(s);
+ let u=-1;
+ for(;;){u=-1;let b=Infinity;for(let i=0;i<N;i++)if(!fin[i]&&dist[i]<b){b=dist[i];u=i;}if(u<0)return null;if(tset.has(u))break;fin[u]=1;const ux=u%MW,uy=(u/MW)|0;
+  for(const [dx,dy] of DIRS){const vx=ux+dx,vy=uy+dy;if(vx<0||vy<0||vx>=MW||vy>=MH)continue;const v=vy*MW+vx;if(fin[v]||used.has(v))continue;const c=routeCost(seg,vx,vy);if(c===Infinity)continue;if(dist[u]+c<dist[v]){dist[v]=dist[u]+c;prev[v]=u;}}}
+ const path=[];for(let v=u;v>=0;v=prev[v])path.unshift([v%MW,(v/MW)|0]);return path;}
+const segStart=seg=>seg==='on'?ON_S:HDD_X;
+const segTargets=seg=>seg==='on'?[TJB]:OFF_T;
+const isT=(seg,p)=>segTargets(seg).some(t=>t[0]===p[0]&&t[1]===p[1]);
+const segDone=seg=>{const a=S.route[seg];return a.length>1&&isT(seg,a[a.length-1]);};
+function routeStats(){const r={onT:S.route.on.length,offT:S.route.off.length,forest:0,road:0,river:0,lane:0,pipe:0,tele:0,boulder:0,sandw:0};
+ S.route.on.forEach(([x,y])=>{const k=tile(x,y);if(k.t===T.FOREST)r.forest++;else if(k.t===T.ROAD)r.road++;else if(k.t===T.RIVER)r.river++;});
+ S.route.off.forEach(([x,y])=>{const k=tile(x,y);if(k.f&F.LANE)r.lane++;if(k.f&F.PIPE)r.pipe++;if(k.f&F.TELE)r.tele++;if(k.f&F.BOULDER)r.boulder++;if(k.f&F.SANDW)r.sandw++;});
+ r.km=Math.round((r.onT*KM_ON+KM_HDD+r.offT*KM_OFF)*10)/10;r.cross=r.pipe+r.tele;return r;}
+function routeChanged(){RS=routeStats();RP.on=S.route.on.length?[[17.8,11.5],...S.route.on.map(([x,y])=>[x+.5,y+.5])]:[];
+ RP.off=S.route.off.map(([x,y])=>[x+.5,y+.5]);if(segDone('off')){const l=S.route.off[S.route.off.length-1];RP.off.push([42.25,l[1]+.5]);}UI.preview=null;}
+function routeTap(tx,ty){const seg=UI.route;if(S.route.confirmed){toast('The route is confirmed and locked.');return;}
+ const arr=S.route[seg];if(!arr.length)arr.push(segStart(seg).slice());
+ const i=arr.findIndex(p=>p[0]===tx&&p[1]===ty);if(i>=0){arr.length=Math.max(1,i+1);routeChanged();return;}
+ if(segDone(seg)){toast('Segment complete. Tap one of its tiles to shorten it, or Clear.');return;}
+ if(routeCost(seg,tx,ty)===Infinity){toast(forbidWhy(seg,tx,ty),'bad');return;}
+ const path=findPath(seg,arr[arr.length-1],[[tx,ty]],arr);if(!path){toast('No valid path to that tile.','bad');return;}
+ for(let j=1;j<path.length;j++){arr.push(path[j]);if(isT(seg,path[j]))break;}
+ routeChanged();if(segDone(seg))toast(seg==='on'?'Onshore route reaches the transition joint bay ✓':'Offshore route reaches the platform J-tubes ✓','good');}
+function autoRoute(seg){if(S.route.confirmed)return;const p=findPath(seg,segStart(seg),segTargets(seg),[]);if(p){S.route[seg]=p;routeChanged();}}
+function confirmRoute(){if(!segDone('on')||!segDone('off')){toast('Complete both segments first.','bad');return;}S.route.confirmed=true;UI.route=null;routeChanged();msg(`〰 Cable route confirmed: ${RS.km} km, ${RS.cross} crossing(s). Survey and cable order unlocked.`,'good');refreshStatus();dirty();}
+
+// ================= simulation =================
+function tickDay(){
+ S.day++;
+ const sea=1.75+.85*Math.cos(2*Math.PI*(doy(S.day)-15)/365);
+ S.hsN=.8*S.hsN+gauss()*.32;if(S.storm>0)S.storm--;
+ S.hs=Math.max(.3,sea+S.hsN*sea*.55+(S.storm>0?2.6:0));if(S.good>0){S.good--;S.hs=Math.min(S.hs,1.3);}
+ let c=.22+QA[S.qa].oh;for(const k in CREWS)c+=S.crews[k]*CREWS[k].rate;spend(c);
+ if(S.phase!=='done'&&S.day>DEADLINE){spend(1);S.ld+=1;if(S.day===DEADLINE+1)msg('⏰ Target date missed — liquidated damages of €1 M per day now apply.','bad');}
+ if(S.phase==='done'){const r=RATED*24*.47*62/1e6;S.money+=r;S.revenue+=r;}
+ for(const it of ITEMS){const s=S.items[it.id];if(s.st==='ordered'&&--s.rem<=0)deliver(it);}
+ for(const t of TASKS){const st=S.tasks[t.id];if(st.st!=='active')continue;
+  if(st.hold>0){st.hold--;st.wow=false;continue;}
+  if(t.m&&S.hs>hsLim(t)){st.wow=true;continue;}
+  st.wow=false;st.p+=(t.m&&S.good>0?1.25:1)/tDays(t);if(st.p>=1)complete(t);}
+ refreshStatus();startQueued();
+ for(const k in CREWS)if(CREWS[k].v){if(S.crews[k]>inUse(k)){S.idle[k]++;if(S.idle[k]===30&&S.phase!=='done')msg(`💸 A ${CREWS[k].s} has been idle for 30 days (${fmtM(CREWS[k].rate*30)} of day rate). Release it in Crews?`,'bad');}else S.idle[k]=0;}
+ if(S.phase!=='done'){events();incidents();}
+ if(S.money<-CREDIT-100&&!S.over&&S.phase!=='done')gameOver();}
+function complete(t){const st=S.tasks[t.id];
+ if(t.test&&!st.def){st.def=true;if(Math.random()<QA[S.qa].def){st.p=.6;S.defects++;spend(t.id==='K6'?4:1);msg(`🔍 ${t.n}: ${DEFECTS[t.id]}. Rework needed.`,'bad');return;}}
+ st.p=1;st.st='done';st.wow=false;msg(`✅ ${t.n} — complete.`,'good');
+ if(t.id==='C0'){let n=0;S.route.off.forEach(([x,y])=>{const k=tile(x,y);if(Math.random()<(k.f&F.BOULDER?.55:.28))n++;});S.uxo=n;msg(`🧲 Survey done: ${n} UXO targets confirmed in the corridor. Clearance time adjusted.`);}
+ if(t.id==='P2')msg('🏗 Topside landed on the jacket — the platform stands!','good');
+ if(TASKS.filter(x=>x.test).every(x=>done(x.id)))msg('⚡ All systems tested — energisation readiness confirmed. Open Energise → switching programme!','good');}
+function refreshStatus(){for(const t of TASKS){const st=S.tasks[t.id];if(st.st==='locked'||st.st==='avail')st.st=missing(t).length?'locked':'avail';}}
+function startQueued(){for(let i=0;i<S.queue.length;i++){const id=S.queue[i],st=S.tasks[id],t=TK[id];if(st.st!=='queued'){S.queue.splice(i--,1);continue;}if(inUse(t.crew)<S.crews[t.crew]){st.st='active';S.queue.splice(i--,1);}}}
+function startTask(id){const t=TK[id],st=S.tasks[id];if(st.st!=='avail')return;const c=tCost(t);if(S.money-c<-CREDIT){toast('Not enough funds — the credit line is exhausted.','bad');return;}
+ spend(c);st.st='queued';S.queue.push(id);startQueued();if(st.st==='queued')toast(`⏳ “${t.n}” queued — waiting for a free ${CREWS[t.crew].s}.`);else toast(`▶ Started: ${t.n}`,'good');dirty();}
+function order(id){const it=IT[id],s=S.items[id];if(s.st!=='none')return;if(it.route&&!S.route.confirmed){toast('Confirm the cable route first — the factory needs the length.','bad');return;}
+ const c=iCost(it),dp=Math.round(c*2)/10;if(S.money-dp<-CREDIT){toast('Not enough funds.','bad');return;}
+ spend(dp);s.st='ordered';s.lead=s.rem=iLead(it);s.paid=dp;s.cost=c;msg(`📦 Ordered ${it.n} — delivery in about ${Math.round(s.rem/30)} months.`);dirty();}
+function deliver(it){const s=S.items[it.id];s.st='delivered';s.rem=0;spend(s.cost-s.paid);msg(`🚚 Delivered: ${it.n} (${fmtM(s.cost-s.paid)} paid on delivery).`,'good');spawnDelivery(it.id);refreshStatus();}
+function hire(k){const c=CREWS[k];if(S.crews[k]>=c.max){toast('Maximum reached.');return;}spend(c.hire);S.crews[k]++;S.idle[k]=0;msg(`${CICON[k]} ${c.v?'Chartered':'Hired'} a ${c.s} (${fmtM(c.hire)} mobilisation, ${fmtM(c.rate)}/day).`);startQueued();dirty();}
+function fire(k){if(S.crews[k]<=0)return;if(S.crews[k]<=inUse(k)){toast('All units are busy — wait until a task finishes.');return;}S.crews[k]--;S.idle[k]=0;msg(`${CICON[k]} Released a ${CREWS[k].s}.`);dirty();}
+const STORMS=['Ylva','Bodil','Gorm','Inga','Malik','Sven','Urd','Freja','Tor','Elsa','Knud','Ragna'];
+function events(){
+ const mo=dateOf(S.day).getUTCMonth(),winter=[10,11,0,1,2].includes(mo);
+ const once=(id,p,cond,fn)=>{if(!S.ev[id]&&cond()&&Math.random()<p){S.ev[id]=1;fn();}};
+ if(winter&&S.storm===0&&Math.random()<.012){S.storm=2+Math.floor(Math.random()*4);msg(`🌪 Storm ${pick(STORMS)}: Hs above 4 m — all marine operations suspended.`,'bad');}
+ if(!winter&&S.good===0&&Math.random()<.004){S.good=12;msg('☀ Settled high pressure — 12 days of calm seas, marine productivity +25%.','good');}
+ once('tx1',.002,()=>S.items.TX1.st==='ordered'&&S.items.TX1.rem>80,()=>{S.items.TX1.rem+=45;msg('⚠ Converter transformer failed its factory partial-discharge test — delivery +45 days.','bad');});
+ once('tx2',.002,()=>S.items.TX2.st==='ordered'&&S.items.TX2.rem>80,()=>{S.items.TX2.rem+=40;msg('⚠ Offshore transformer winding issue at the factory — delivery +40 days.','bad');});
+ once('vlv',.0015,()=>S.items.VLV2.st==='ordered'&&S.items.VLV2.rem>60,()=>{S.items.VLV2.rem+=30;msg('⚠ IGBT shortage — offshore valve delivery +30 days.','bad');});
+ once('sf6',.004,()=>S.items.GIS.st==='ordered'&&S.items.GIS.rem<40,()=>{S.items.GIS.rem+=12;msg('🧾 SF₆ cylinders held at customs — dangerous-goods declaration incomplete. GIS delivery +12 days.','bad');});
+ once('steel',.0015,()=>S.items.STEEL.st!=='delivered'&&S.day>30,()=>{spend(12);msg('📈 Steel price surge — topside steel +€12 M.','bad');});
+ once('arch',.02,()=>act('C1'),()=>{hold('C1',20);msg('🏺 Archaeological find in the onshore cable trench — excavation paused 20 days.','bad');});
+ once('haul',.03,()=>act('O7'),()=>{hold('O7',10);msg('🚛 Heavy-haul road permit delayed — transformers wait at the port for 10 days.','bad');});
+ once('strike',.002,()=>['Y1','Y2','Y3','Y4','Y5','Y6'].some(act),()=>{['Y1','Y2','Y3','Y4','Y5','Y6'].forEach(id=>act(id)&&hold(id,15));msg('✊ Strike at the fabrication yard — topside work stops for 15 days.','bad');});
+ once('cable',.03,()=>act('C5'),()=>{S.tasks.C5.extra+=12;spend(6);msg('🧯 Cable damaged in the lay-vessel chute — repair joint needed: +12 days, €6 M.','bad');});
+ once('grant',.0007,()=>S.day>250,()=>{S.money+=60;msg('🇪🇺 Innovation grant approved: +€60 M!','good');});
+ once('fish',.003,()=>S.route.confirmed&&!done('C5'),()=>{spend(4);msg('🎣 Fisheries compensation agreed for the cable corridor: €4 M.');});
+ const pil=['P1','WN1','WC1','WS1'].filter(act);if(pil.length&&Math.random()<.012){hold(pil[0],3);msg('🐬 Harbour porpoises inside the piling exclusion zone — piling paused 3 days.');}}
+const INC=['dropped object from scaffolding (no injuries)','hand injury during cable pulling','near miss: crane load swung over a walkway','slip on a wet deck','reversing vehicle near miss','unsecured ladder on the transformer'];
+function incidents(){const a=TASKS.filter(t=>act(t.id));if(!a.length)return;if(Math.random()<a.length*QA[S.qa].inc){const t=pick(a),d=3+Math.floor(Math.random()*4);hold(t.id,d);spend(.5+Math.random());S.incidents++;msg(`🦺 HSE incident — ${pick(INC)} (${SITES[t.site].n}). Safety stand-down ${d} days.`,'bad');}}
+
+// ================= messages =================
+function msg(t,k){S.msgs.unshift({d:S.day,t,k:k||''});if(S.msgs.length>120)S.msgs.length=120;if(!UI.silent)toast(t,k);}
+let toastQ=[];
+function toast(t,k){const el=document.createElement('div');el.className='toast '+(k||'');el.textContent=t;const tk=$('#ticker');tk.prepend(el);toastQ.push(el);while(toastQ.length>3){const o=toastQ.shift();o.remove();}setTimeout(()=>{el.remove();toastQ=toastQ.filter(x=>x!==el);},4200);}
+
+// ================= canvas & camera =================
+const cv=$('#game'),ctx=cv.getContext('2d');
+let W=0,H=0,DPR=1;const cam={x:0,y:0,z:.7};
+function resize(){DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);}
+const iso=(x,y,z)=>[(x-y)*HW,(x+y)*HH-(z||0)];
+const toScreen=(px,py)=>[(px-cam.x)*cam.z+W/2,(py-cam.y)*cam.z+H/2];
+const toIso=(sx,sy)=>[(sx-W/2)/cam.z+cam.x,(sy-H/2)/cam.z+cam.y];
+const isoToTile=(px,py)=>{const a=px/HW,b=py/HH;return[(a+b)/2,(b-a)/2];};
+function focus(x,y,z){const p=iso(x,y);cam.x=p[0];cam.y=p[1]-20;if(z)cam.z=z;}
+function clampCam(){cam.x=clamp(cam.x,-MH*HW+100,MW*HW-100);cam.y=clamp(cam.y,0,(MW+MH)*HH);}
+
+// ================= drawing primitives =================
+function poly(p,fill,stroke,lw){ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}}
+function box(x,y,w,d,h,col,z0,edge){z0=z0||0;const z1=z0+h;
+ const a=iso(x,y,z1),b=iso(x+w,y,z1),c=iso(x+w,y+d,z1),e=iso(x,y+d,z1),b0=iso(x+w,y,z0),c0=iso(x+w,y+d,z0),e0=iso(x,y+d,z0);
+ poly([e0,c0,c,e],shade(col,.8));poly([b0,c0,c,b],shade(col,.62));poly([a,b,c,e],shade(col,1.12));
+ if(edge!==false){ctx.strokeStyle='rgba(0,0,0,.28)';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(e0[0],e0[1]);ctx.lineTo(c0[0],c0[1]);ctx.lineTo(b0[0],b0[1]);ctx.moveTo(c0[0],c0[1]);ctx.lineTo(c[0],c[1]);ctx.stroke();}}
+function l3(x1,y1,z1,x2,y2,z2,col,w){const a=iso(x1,y1,z1),b=iso(x2,y2,z2);ctx.strokeStyle=col;ctx.lineWidth=w||1;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
+function diamond(x,y,col){const px=(x-y)*HW,py=(x+y)*HH;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+HW,py+HH);ctx.lineTo(px,py+TH);ctx.lineTo(px-HW,py+HH);ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=1;ctx.stroke();}
+function strokePath(pts,frac,col,w,dash,off){if(!pts||pts.length<2||frac<=0)return;const P=pts.map(p=>iso(p[0],p[1],p[2]||0));const segs=[];let L=0;for(let i=1;i<P.length;i++){const d=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);segs.push(d);L+=d;}
+ let rem=L*clamp(frac,0,1);ctx.beginPath();ctx.moveTo(P[0][0],P[0][1]);for(let i=0;i<segs.length;i++){if(rem>=segs[i]){ctx.lineTo(P[i+1][0],P[i+1][1]);rem-=segs[i];}else{const r=segs[i]?rem/segs[i]:0;ctx.lineTo(lerp(P[i][0],P[i+1][0],r),lerp(P[i][1],P[i+1][1],r));break;}}
+ ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';if(dash){ctx.setLineDash(dash);ctx.lineDashOffset=off||0;}ctx.stroke();if(dash){ctx.setLineDash([]);ctx.lineDashOffset=0;}}
+function pathAt(pts,f){if(!pts||!pts.length)return[0,0];if(pts.length===1)return pts[0];const seg=[];let L=0;for(let i=1;i<pts.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);seg.push(d);L+=d;}let t=clamp(f,0,1)*L;for(let i=0;i<seg.length;i++){if(t<=seg[i]){const r=seg[i]?t/seg[i]:0;return[lerp(pts[i][0],pts[i+1][0],r),lerp(pts[i][1],pts[i+1][1],r)];}t-=seg[i];}return pts[pts.length-1];}
+function post(x,y,h,head,col){const b=iso(x,y,0),t=iso(x,y,h);ctx.lineCap='butt';ctx.strokeStyle='#59636a';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(b[0],b[1]);ctx.lineTo(b[0],b[1]-h*.38);ctx.stroke();
+ ctx.strokeStyle=col||'#c9d2d6';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(b[0],b[1]-h*.38);ctx.lineTo(t[0],t[1]);ctx.stroke();
+ ctx.strokeStyle='rgba(60,40,30,.45)';ctx.lineWidth=1;ctx.beginPath();for(let z=h*.42;z<h-1;z+=3.5){const p=iso(x,y,z);ctx.moveTo(p[0]-2.6,p[1]);ctx.lineTo(p[0]+2.6,p[1]);}ctx.stroke();
+ if(head){ctx.fillStyle=head;ctx.fillRect(t[0]-3.5,t[1]-5,7,5);ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=.6;ctx.strokeRect(t[0]-3.5,t[1]-5,7,5);}}
+function gantry(x1,y1,x2,y2,h){l3(x1,y1,0,x1,y1,h,'#7d8a92',2);l3(x2,y2,0,x2,y2,h,'#7d8a92',2);l3(x1,y1,h,x2,y2,h,'#7d8a92',2);}
+function crane(x,y,h,ang){const b=iso(x,y,0),t=iso(x,y,h);ctx.strokeStyle='#f2c230';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(b[0],b[1]);ctx.lineTo(t[0],t[1]);ctx.stroke();
+ ctx.lineWidth=.8;ctx.beginPath();for(let z=0;z<h;z+=8){const p=iso(x,y,z),q=iso(x,y,z+8);ctx.moveTo(p[0]-2,p[1]);ctx.lineTo(q[0]+2,q[1]);}ctx.stroke();
+ const jx=Math.cos(ang)*64,jy=Math.sin(ang)*22;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(t[0]-jx*.3,t[1]-jy*.3);ctx.lineTo(t[0]+jx,t[1]+jy);ctx.stroke();
+ ctx.fillStyle='#e0a91f';ctx.fillRect(t[0]-jx*.3-4,t[1]-jy*.3-3,8,6);ctx.strokeStyle='#333';ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(t[0]+jx*.7,t[1]+jy*.7);ctx.lineTo(t[0]+jx*.7,t[1]+jy*.7+34);ctx.stroke();}
+
+// ================= terrain =================
+const GR=['#5d9c3c','#62a23f','#58963a','#66a443'];
+const SEAC=[];for(let i=0;i<=16;i++){const t=i/16;SEAC.push(`rgb(${lerp(72,22,t)|0},${lerp(172,82,t)|0},${lerp(200,126,t)|0})`);}
+function tileCol(k){switch(k.t){case T.GRASS:return GR[(k.v*4)|0];case T.FARM:return k.v<.5?'#b3b65a':'#a5ad4d';case T.FOREST:return'#4b8838';case T.ROAD:return'#6f7271';case T.VILLAGE:return'#78a957';case T.WET:return'#6a987a';case T.RIVER:return'#3f95c4';case T.SAND:return'#e4d197';case T.QUAY:return'#a2a19b';case T.PAD:return'#b8b1a2';case T.SEA:return SEAC[Math.round(k.d*16)];}return'#f0f';}
+const isRoad=(x,y)=>{const k=tile(x,y);return k&&k.t===T.ROAD;};
+function tileDetail(k,x,y){
+ switch(k.t){
+ case T.FARM:{ctx.strokeStyle='rgba(95,85,25,.35)';ctx.lineWidth=1;ctx.beginPath();for(let i=1;i<4;i++){const a=iso(x,y+i/4),b=iso(x+1,y+i/4);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);}ctx.stroke();break;}
+ case T.ROAD:{const h=isRoad(x-1,y)||isRoad(x+1,y),v=isRoad(x,y-1)||isRoad(x,y+1);ctx.strokeStyle='#ece6b4';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();if(h){const a=iso(x,y+.5),b=iso(x+1,y+.5);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);}if(v){const a=iso(x+.5,y),b=iso(x+.5,y+1);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);}ctx.stroke();ctx.setLineDash([]);break;}
+ case T.RIVER:{const p=iso(x+.5,y+.5);ctx.strokeStyle='rgba(200,235,255,.5)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p[0]-10,p[1]);ctx.quadraticCurveTo(p[0]-4,p[1]-3+Math.sin(A.t*2+x)*1.5,p[0]+2,p[1]);ctx.stroke();break;}
+ case T.WET:{ctx.fillStyle='#3f6d4c';for(let i=0;i<4;i++){const p=iso(x+.2+(i%2)*.5,y+.25+(i>>1)*.45);ctx.fillRect(p[0],p[1]-4,1.2,4);}break;}
+ case T.SAND:{const n=tile(x+1,y);if(n&&n.t===T.SEA){const a=iso(x+1,y),b=iso(x+1,y+1);ctx.strokeStyle=`rgba(255,255,255,${.55+.3*Math.sin(A.t*1.5+y)})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}break;}
+ case T.SEA:{
+  if(k.f&F.NATURA){diamond(x,y,'rgba(80,210,120,.25)');const a=iso(x+.2,y+.8),b=iso(x+.8,y+.2);ctx.strokeStyle='rgba(120,240,150,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
+  if(k.f&F.LANE)diamond(x,y,'rgba(255,255,255,.07)');
+  if(k.f&F.BOULDER){ctx.fillStyle='rgba(60,70,80,.55)';for(let i=0;i<3;i++){const p=iso(x+.25+i*.25,y+.3+((i*7)%3)*.2);ctx.beginPath();ctx.ellipse(p[0],p[1],2.6,1.6,0,0,7);ctx.fill();}}
+  if(k.f&F.SANDW){const a=iso(x+.1,y+.5);ctx.strokeStyle='rgba(240,225,170,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a[0],a[1]);for(let i=1;i<=4;i++){const b=iso(x+.1+i*.2,y+.5);ctx.lineTo(b[0],b[1]+(i%2?-3:3));}ctx.stroke();}
+  if((x*7+y*13+Math.floor(A.t*.8))%9===0){const p=iso(x+.5,y+.5),al=clamp(.15+(S.hs-1)*.18,.1,.7);ctx.strokeStyle=`rgba(255,255,255,${al})`;ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(p[0],p[1]+4,6,Math.PI*1.15,Math.PI*1.85);ctx.stroke();}
+  break;}}}
+function drawTerrain(x0,y0,x1,y1){const det=cam.z>.4;const o1=S.tasks.O1;
+ for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const cx=(x-y)*HW,cy=(x+y+1)*HH;if(cx<x0-HW||cx>x1+HW||cy<y0-HH||cy>y1+HH)continue;
+  const k=MAP[y*MW+x];let col=tileCol(k);
+  if(inR(x,y,SITES.oncs.r)){const idx=((x-8)+(y-7)*10)/90;if(o1.st==='done'||(o1.st==='active'&&idx<vp('O1')))col=(x+y)%2?'#bab3a4':'#b4ad9e';}
+  diamond(x,y,col);if(det)tileDetail(k,x,y);}
+ strokePath(PIPE_PTS,1,'rgba(242,201,76,.8)',2,[7,5]);strokePath(TELE_PTS,1,'rgba(220,226,230,.7)',1.5,[3,4]);}
+
+// ================= ground layer =================
+function dashedRect(x,y,w,h,col){const p=[iso(x,y),iso(x+w,y),iso(x+w,y+h),iso(x,y+h)];ctx.setLineDash([6,5]);poly(p,null,col,1.5);ctx.setLineDash([]);}
+function mesh(x,y,w,h,p){ctx.strokeStyle='rgba(222,128,40,.85)';ctx.lineWidth=1.2;const n=Math.round(w)+Math.round(h);let lim=Math.ceil(n*2*p),c=0;ctx.beginPath();
+ for(let i=0;i<=w*2&&c<lim;i++,c++){const a=iso(x+i/2,y),b=iso(x+i/2,y+h);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);}
+ for(let j=0;j<=h*2&&c<lim;j++,c++){const a=iso(x,y+j/2),b=iso(x+w,y+j/2);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);}ctx.stroke();}
+function sldE(){const d=S.sld;const cableLive=d.DS_G&&d.CB_G,txLive=cableLive&&d.CB_A,dcConv=d.V1==='deblocked',dcCable=dcConv&&d.DS_D1,dcOff=dcCable&&d.DS_D2,bus=d.V2==='deblocked';return{cableLive,txLive,dcConv,dcCable,dcOff,bus,fN:bus&&d.CB_N,fC:bus&&d.CB_C,fS:bus&&d.CB_S};}
+function arrayPath(s){const ry=BLOCKS[Math.floor(s/4)].rows[s%4];return[[45,10.35+s*.2],[47,ry],...WX.map(x=>[x,ry])];}
+function drawGround(){
+ const E=sldE(),fl=-A.t*45;
+ dashedRect(36,6,4,6,'rgba(120,240,150,.9)');dashedRect(46.6,.6,16.2,21.2,'rgba(255,215,80,.55)');
+ if(vp('O2')>0)mesh(8.1,7.1,9.8,8.8,vp('O2'));
+ if(vp('G1')>0)mesh(3.1,12.5,1.8,1.4,vp('G1'));else dashedRect(3.1,12.5,1.8,1.4,'rgba(255,255,255,.6)');
+ if(S.tasks.O1.st==='locked'||S.tasks.O1.st==='avail')dashedRect(8,7,10,9,'rgba(255,255,255,.7)');
+ const ac=[[4.9,13.3],[6.3,13.3],[6.3,12.5],[8.3,12.5]];
+ if(vp('G4')>0){strokePath(ac,vp('G4'),'#7a5532',5);if(done('G4'))strokePath(ac,1,'#2a2a2a',2.2);}
+ if(E.cableLive)strokePath(ac,1,'#ff7a3d',2.5,[8,10],fl);
+ // route
+ const editing=UI.route&&!S.route.confirmed;
+ if(!S.route.confirmed||editing){for(const seg of['on','off'])for(const [x,y] of S.route[seg])diamond(x,y,seg==='on'?'rgba(255,220,80,.32)':'rgba(120,230,255,.28)');
+  strokePath(RP.on,1,'#fff',2,[5,5]);strokePath(RP.off,1,'#fff',2,[5,5]);
+  if(UI.preview)strokePath(UI.preview.map(([x,y])=>[x+.5,y+.5]),1,'rgba(255,255,255,.55)',2,[2,4]);
+  if(UI.route){const tg=UI.route==='on'?[TJB]:OFF_T;const st=segStart(UI.route);const pu=.5+.5*Math.sin(A.t*5);diamond(st[0],st[1],`rgba(80,255,120,${.3+pu*.3})`);tg.forEach(t=>diamond(t[0],t[1],`rgba(255,90,90,${.3+pu*.35})`));if(UI.hover)diamond(UI.hover[0],UI.hover[1],'rgba(255,255,255,.25)');}}
+ else{strokePath(RP.on,1,'rgba(255,255,255,.6)',1.5,[5,5]);strokePath(RP.off,1,'rgba(255,255,255,.6)',1.5,[5,5]);}
+ if(vp('C1')>0)strokePath(RP.on,vp('C1'),'#7a5532',6);
+ if(vp('C3')>0)strokePath(RP.on,vp('C3'),'#262626',3);
+ const hdd=[[TJB[0]+.5,TJB[1]+.5],[TJB[0]+2,TJB[1]+.9],[HDD_X[0]-1,TJB[1]+.9],[HDD_X[0]+.5,HDD_X[1]+.5]];
+ if(vp('C2')>0)strokePath(hdd,vp('C2'),'rgba(210,140,60,.9)',2,[4,3]);
+ if(vp('C5')>0)strokePath(RP.off,vp('C5'),'#1d2b33',3.2);
+ if(E.dcCable){strokePath(RP.on,1,'#c27cff',3,[10,12],fl);strokePath(hdd,1,'#c27cff',3,[10,12],fl);strokePath(RP.off,1,'#c27cff',3,[10,12],fl);}
+ // array cables
+ BLOCKS.forEach((B,bi)=>{const id=`W${B.id}2`,p=vp(id);const live=E['f'+B.id];for(let r=0;r<4;r++){const s=bi*4+r;const f=clamp(p*4-r,0,1);if(f>0)strokePath(arrayPath(s),f,'#183847',2);if(live)strokePath(arrayPath(s),1,'#5ff2ff',2,[6,10],fl);}});
+ // planned turbine spots
+ if(cam.z>.35){ctx.fillStyle='rgba(255,230,120,.35)';for(const u of TURB){const p=iso(u.x,u.y);ctx.beginPath();ctx.ellipse(p[0],p[1],3,1.6,0,0,7);ctx.fill();}}
+ if(S.tasks.P1.st!=='done'&&!act('P1'))dashedRect(42.2,10.2,2.6,2.6,'rgba(255,255,255,.7)');}
+
+// ================= objects =================
+function drawTree(t){const p=iso(t.x,t.y),s=t.s;ctx.fillStyle='#5a3d22';ctx.fillRect(p[0]-1.5,p[1]-7*s,3,7*s);
+ if(t.c){ctx.fillStyle='#2f6b2f';ctx.beginPath();ctx.moveTo(p[0],p[1]-30*s);ctx.lineTo(p[0]+8*s,p[1]-6*s);ctx.lineTo(p[0]-8*s,p[1]-6*s);ctx.closePath();ctx.fill();ctx.fillStyle='#3d8239';ctx.beginPath();ctx.moveTo(p[0],p[1]-30*s);ctx.lineTo(p[0]-8*s,p[1]-6*s);ctx.lineTo(p[0]-1,p[1]-8*s);ctx.closePath();ctx.fill();}
+ else{ctx.fillStyle='#3f8a35';ctx.beginPath();ctx.ellipse(p[0],p[1]-15*s,9*s,10*s,0,0,7);ctx.fill();ctx.fillStyle='#5aa846';ctx.beginPath();ctx.ellipse(p[0]-3*s,p[1]-18*s,4.5*s,5*s,0,0,7);ctx.fill();}}
+function drawHouse(h){box(h.x-.3,h.y-.25,.6,.5,11,'#ece6da');const a=iso(h.x-.32,h.y,22),b=iso(h.x+.32,h.y,22),c=iso(h.x+.32,h.y+.27,11),d=iso(h.x-.32,h.y+.27,11),e=iso(h.x+.32,h.y-.27,11);poly([a,b,c,d],shade(h.r,.85));poly([a,b,e],shade(h.r,1.1));poly([b,c,iso(h.x+.32,h.y+.27,11),e],shade(h.r,.6));}
+function drawPylon(x,y){const b=iso(x,y,0),t=iso(x,y,86);ctx.strokeStyle='#8f989d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(b[0]-7,b[1]);ctx.lineTo(t[0]-1.5,t[1]);ctx.moveTo(b[0]+7,b[1]);ctx.lineTo(t[0]+1.5,t[1]);
+ for(let i=0;i<5;i++){const z1=i*16,z2=z1+16,w1=7-i*1.1,w2=7-(i+1)*1.1,p1=iso(x,y,z1),p2=iso(x,y,z2);ctx.moveTo(p1[0]-w1,p1[1]);ctx.lineTo(p2[0]+w2,p2[1]);ctx.moveTo(p1[0]+w1,p1[1]);ctx.lineTo(p2[0]-w2,p2[1]);}
+ for(const z of[62,76]){const a=iso(x-.5,y,z),c=iso(x+.5,y,z);ctx.moveTo(a[0],a[1]);ctx.lineTo(c[0],c[1]);}ctx.stroke();}
+function conductors(){const lines=[[[.5,1.5],[.5,5],[1.3,8.4]],[[.5,21.5],[.5,18],[1.3,14.6]]];ctx.strokeStyle='rgba(40,40,40,.6)';ctx.lineWidth=.8;
+ for(const L of lines)for(let i=0;i<L.length-1;i++)for(const dx of[-.5,.5])for(const z of[62,76]){const zz=i===L.length-2?40:z;const a=iso(L[i][0]+dx,L[i][1],z),b=iso(L[i+1][0]+(i===L.length-2?dx*.4:dx),L[i+1][1],zz);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.quadraticCurveTo((a[0]+b[0])/2,(a[1]+b[1])/2+12,b[0],b[1]);ctx.stroke();}}
+function gridSS(){const E=sldE();
+ for(const yy of[8.4,10,11.6,13.2,14.6]){l3(2.3,yy,0,2.3,yy,40,'#7d8a92',2);l3(2.9,yy,0,2.9,yy,40,'#7d8a92',2);l3(2.3,yy,40,2.9,yy,40,'#7d8a92',1.5);}
+ l3(2.3,8.4,36,2.3,14.6,36,'#cfd6da',2);l3(2.9,8.4,36,2.9,14.6,36,'#cfd6da',2);
+ gantry(1.3,8.1,1.3,8.8,48);gantry(1.3,14.3,1.3,14.9,48);
+ for(const yb of[9.2,10.8]){post(3.35,yb,24,'#8fa1ab');post(3.85,yb,28,'#5b7f95');post(4.35,yb,26,'#b8c4ca');l3(2.9,yb,34,4.35,yb,26,'#d5dbde',1);}
+ const g1=vp('G1'),g2=vp('G2');
+ if(g1>0)for(let i=0;i<3*Math.min(1,g1*1.4);i++)box(3.25+i*.5,12.95,.25,.25,4,'#bdb8ad');
+ if(g2>0){const n=Math.ceil(g2*3);if(n>0)post(3.37,13.07,24,'#8fa1ab');if(n>1)post(3.87,13.07,28,'#5b7f95');if(n>2){post(4.37,13.07,26,'#b8c4ca');l3(2.9,13.07,34,4.37,13.07,26,E.cableLive?'#ff8a55':'#d5dbde',1.2);}}
+ if(done('G3'))box(4.3,13.6,.55,.55,10,'#ddd6c4');
+ if(S.tasks.G1.st==='active'||S.tasks.G2.st==='active'||S.tasks.G3.st==='active'||act('G4'))crane(4.9,14.7,80,.6+Math.sin(A.t*.3)*.5);}
+function valveTower(x,y,w,d,h,z0,live){box(x,y,w,d,h,'#b6c0c8',z0);ctx.strokeStyle='rgba(40,60,80,.45)';ctx.lineWidth=.8;ctx.beginPath();for(let z=z0+4;z<z0+h;z+=5){const a=iso(x,y+d,z),b=iso(x+w,y+d,z),c=iso(x+w,y,z);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);}ctx.stroke();
+ box(x-.05,y-.05,w+.1,d+.1,3,'#e08a2e',z0+h);if(live){const p=iso(x+w/2,y+d/2,z0+h/2);ctx.fillStyle=`rgba(194,124,255,${.18+.12*Math.sin(A.t*6+y)})`;ctx.beginPath();ctx.ellipse(p[0],p[1],26,30,0,0,7);ctx.fill();}}
+function valveHall(p,vp,live){const x=13.1,y=7.6,w=2.8,d=7,h=72;box(x,y,w,d,3,'#c4c0b6');
+ if(p<1){const hh=h*Math.min(1,p*1.2);const col='#7d8c96';for(let j=0;j<=7;j++){l3(x,y+j,3,x,y+j,3+hh,col,1.5);l3(x+w,y+j,3,x+w,y+j,3+hh,col,1.5);}l3(x,y,3+hh,x,y+d,3+hh,col,1.5);l3(x+w,y,3+hh,x+w,y+d,3+hh,col,1.5);for(let j=0;j<=7;j++)l3(x,y+j,3+hh,x+w,y+j,3+hh,col,1);return;}
+ box(x,y,.08,d,h,'#d5dade',3,false);box(x,y,w,.08,h,'#d5dade',3,false);
+ if(vp>0){const n=Math.ceil(vp*6);for(let i=0;i<n;i++)valveTower(x+.95,y+.55+i*1.05,.9,.62,h-22,16,live);}
+ ctx.globalAlpha=.26;box(x+w-.08,y,.08,d,h,'#e8ecef',3,false);box(x,y+d-.08,w,.08,h,'#e8ecef',3,false);ctx.globalAlpha=1;
+ poly([iso(x,y,h+3),iso(x+w,y,h+3),iso(x+w,y+d,h+3),iso(x,y+d,h+3)],'rgba(215,222,226,.18)','#8fa1ab',1);
+ l3(x+w,y+d,3,x+w,y+d,h+3,'#8fa1ab',1);l3(x+w,y,3,x+w,y,h+3,'#8fa1ab',1);l3(x,y+d,3,x,y+d,h+3,'#8fa1ab',1);}
+function oncs(){const E=sldE(),list=[];const add=(c,k,f)=>list.push({k:c*1000+k,f});
+ const o3=vp('O3'),o4=vp('O4'),o5=vp('O5'),o6=vp('O6'),o7=vp('O7'),o8=vp('O8'),o9=vp('O9'),o10=vp('O10');
+ if(done('O1')){add(0,-1,()=>{l3(8,7,0,18,7,0,'#888',1);for(let x=8;x<=18;x+=.5)l3(x,7,0,x,7,9,'#8a8f93',.8);l3(8,7,9,18,7,9,'#9aa',1);l3(8,7,0,8,16,0,'#888',1);for(let y=7;y<=16;y+=.5)l3(8,y,0,8,y,9,'#8a8f93',.8);l3(8,7,9,8,16,9,'#9aa',1);});}
+ const bays=[9,11.5,14];
+ bays.forEach((yb,bi)=>{if(o5>bi/3){add(0,8.5+yb,()=>gantry(8.5,yb-.4,8.5,yb+.4,50));add(0,10.6+yb,()=>gantry(10.6,yb-.4,10.6,yb+.4,50));add(0,9.5+yb-.4,()=>l3(8.5,yb,50,10.6,yb,50,'#7d8a92',1.6));}
+  if(o6>bi/3){add(0,8.9+yb,()=>post(8.95,yb,24,'#8fa1ab'));add(0,9.4+yb,()=>post(9.45,yb,30,'#5b7f95'));add(0,9.9+yb,()=>post(9.95,yb,26,'#b8c4ca'));add(0,10.3+yb,()=>{post(10.3,yb+.25,22,'#d8dee1');l3(8.95,yb,24,10.3,yb+.25,22,E.txLive?'#ff8a55':'#dfe4e6',1.1);});}});
+ if(o6>.5)add(0,10.2+7.8,()=>{box(10,7.6,.6,.6,14,'#7b6d5d');post(10.75,8.1,20,'#c9b38d');});
+ for(let i=0;i<4;i++){const y0=7.7+i*2;
+  if(o3>i/4){add(1,y0,()=>{box(11,y0,1.8,1.5,4,'#c9c6bd');box(11.1,y0+.1,1.6,1.3,1,'#6b6a66',4);});if(i>0)add(1,y0-.4,()=>box(11,y0-.38,1.8,.16,34,'#bdb7aa'));}
+  if(o7>i/4)add(1,y0+.5,()=>{box(11.25,y0+.3,1.05,.9,24,'#6d7f72',4);for(let f=0;f<5;f++)box(12.32,y0+.36+f*.16,.28,.08,18,'#8b9b8f',6,false);box(11.3,y0+.4,.22,.7,5,'#7a8a7e',32);if(i<3)for(let b=0;b<3;b++){const bx=11.45+b*.28;l3(bx,y0+.5,28,bx,y0+.5,50,'#a9785a',2.4);}});}
+ add(2,0,()=>{if(o4>0)valveHall(o4,o8,E.dcConv||S.sld.V1==='charged');});
+ if(o4>0)add(3,7.5,()=>{const h=26*Math.min(1,o4*1.1);box(16.2,7.5,1.6,1.6,h,'#e0dccf');if(o4>=1){for(let j=0;j<3;j++){const a=iso(16.4+j*.45,9.1,10);ctx.fillStyle=done('O11')?'#ffe9a3':'#3b4a52';ctx.fillRect(a[0],a[1]-8,7,6);}if(done('O11'))l3(17.5,7.8,26,17.5,7.8,50,'#999',1.2);}});
+ if(o9>0){for(const [yy,col] of[[10.2,'#d58cff'],[12.6,'#d58cff']]){const n=Math.ceil(o9*4);[16.55,17,17.35,17.7].slice(0,n).forEach((xx,j)=>add(3,yy+xx/100,()=>post(xx,yy,[24,36,26,22][j],j===1?'#9e7ab8':col)));}add(3,11.3,()=>box(16.4,11.1,.5,.5,16,'#5f7d63'));}
+ if(o10>0)add(3,14,()=>{const n=o10>.5?2:1;for(let j=0;j<n;j++){box(16.3,13.95+j*.85,1.4,.7,10,'#9aa6ad');for(let f=0;f<3;f++){const c=iso(16.55+f*.45,14.3+j*.85,10);ctx.strokeStyle='#4b585f';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(c[0],c[1],5,2.6,0,0,7);ctx.stroke();}}});
+ list.sort((a,b)=>a.k-b.k);for(const o of list)o.f();
+ if(['O1','O2','O3','O4','O5','O6','O7','O8','O9','O10','O11'].some(act))crane(12.9,15.4,100,2.3+Math.sin(A.t*.25)*.6);}
+const TOP_PATH=[[23.2,19.7],[29,20.5],[37,16],[43.5,11.5]];
+function topP(){return{y1:vp('Y1'),y2:vp('Y2'),y3:vp('Y3'),y4:vp('Y4'),y5:vp('Y5'),y6:vp('Y6'),live:S.sld.V2==='deblocked'||sldE().dcOff};}
+function drawTopside(x0,y0,zb,P){if(P.y1<=0)return;const W2=2.6;box(x0,y0,W2,W2,5,'#d6cfbd',zb);const z1=zb+5;
+ if(P.y2>0){ctx.strokeStyle='#d98a2b';ctx.lineWidth=1.4;strokePath([[x0+.1,y0+.1,z1],[x0+W2-.1,y0+.1,z1],[x0+W2-.1,y0+W2-.1,z1],[x0+.1,y0+W2-.1,z1],[x0+.1,y0+.1,z1]],P.y2,'#d98a2b',1.4);}
+ const fh=46*Math.min(1,P.y1),col='#e3b53b';
+ [[0,0],[W2,0],[0,W2]].forEach(([a,b])=>l3(x0+a,y0+b,z1,x0+a,y0+b,z1+fh-5,col,2));
+ if(P.y4>0)box(x0+.12,y0+.12,2.36,1.2,30*P.y4,'#c3cad0',z1);
+ if(P.y3>0){box(x0+.15,y0+1.5,.55,.85,20,'#6f7f73',z1);if(P.y3>.5)box(x0+.78,y0+1.5,.55,.85,20,'#6f7f73',z1);}
+ if(P.y5>0)box(x0+1.4,y0+1.55,1,.8,15,'#93aebd',z1);
+ l3(x0+W2,y0+W2,z1,x0+W2,y0+W2,z1+fh-5,col,2);
+ if(P.y1>=1){box(x0,y0,W2,W2,4,'#ebe5d5',zb+46);
+  if(P.y6>0){box(x0+.15,y0+.15,1.1,1,14*Math.min(1,P.y6*1.5),'#f4f4f2',zb+50);if(P.y6>=1){for(let j=0;j<3;j++){const a=iso(x0+.3+j*.3,y0+1.15,zb+58);ctx.fillStyle=P.live?'#ffe9a3':'#5a6b75';ctx.fillRect(a[0],a[1]-3,5,3);}
+   const hc=iso(x0+1.95,y0+1.95,zb+56);l3(x0+1.95,y0+1.95,zb+50,x0+1.95,y0+1.95,zb+56,'#888',2);ctx.fillStyle='#3e8b4e';ctx.beginPath();for(let a=0;a<8;a++){const r=a*Math.PI/4+Math.PI/8;ctx.lineTo(hc[0]+Math.cos(r)*20,hc[1]+Math.sin(r)*10);}ctx.closePath();ctx.fill();ctx.strokeStyle='#ffd447';ctx.lineWidth=1;ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.fillText('H',hc[0],hc[1]+3);
+   l3(x0+2.3,y0+.4,zb+50,x0+2.3,y0+.4,zb+66,'#e3b53b',3);l3(x0+2.3,y0+.4,zb+66,x0+3.4,y0+.2,zb+80,'#e3b53b',1.6);}}
+  if(P.live&&Math.sin(A.t*4)>0){const a=iso(x0+W2,y0+W2,zb+50);ctx.fillStyle='#ff3b3b';ctx.fillRect(a[0]-1.5,a[1]-1.5,3,3);}}}
+function yard(){const yb=S.tasks.P2;
+ box(19.2,18.2,2.4,1.9,34,'#9fb3c0');const dr=iso(21.6,19.2,0);ctx.fillStyle='#3d4d57';ctx.fillRect(dr[0]-2,dr[1]-26,14,20);
+ gantry(27.3,18.8,27.3,21.4,70);l3(27.3,20.1,70,25.6,20.1,70,'#c94a3a',3);
+ if(S.items.CABLE.st==='delivered'&&!done('C5')){const c=iso(25.8,18.9,0);ctx.fillStyle='#2b2b2b';ctx.beginPath();ctx.ellipse(c[0],c[1]-10,22,11,0,0,7);ctx.fill();ctx.fillStyle='#b5651d';ctx.beginPath();ctx.ellipse(c[0],c[1]-12,20,10,0,0,7);ctx.fill();ctx.fillStyle='#2b2b2b';ctx.beginPath();ctx.ellipse(c[0],c[1]-12,7,3.5,0,0,7);ctx.fill();}
+ if(S.items.JACKET.st==='delivered'&&S.tasks.P1.st!=='active'&&!done('P1')){for(const [a,b] of[[0,0],[0,1],[2,0],[2,1]])l3(25+a,19.7+b*.9,2,25+a,19.7+b*.9,14,'#e0b53a',1.5);l3(25,19.7,14,27,19.7,14,'#e0b53a',1.5);l3(25,20.6,14,27,20.6,14,'#e0b53a',1.5);l3(25,19.7,2,27,20.6,14,'#e0b53a',1);}
+ const mpLeft=60-['WN1','WC1','WS1'].reduce((s,id)=>s+Math.floor(vp(id)*20),0);
+ if(S.items.MP.st==='delivered'&&mpLeft>0){const n=Math.min(6,Math.ceil(mpLeft/10));for(let i=0;i<n;i++)box(25.2,21.3+(i%3)*.45,1.9,.3,8,i<3?'#e7c234':'#8d969b',(i>2?8:0));}
+ const wtLeft=60-['WN3','WC3','WS3'].reduce((s,id)=>s+Math.floor(vp(id)*20),0);
+ if(S.items.WTG.st==='delivered'&&wtLeft>0){const n=Math.min(5,Math.ceil(wtLeft/12));for(let i=0;i<n;i++)box(19.3,20.5+i*.25,2.2,.1,3,'#f4f6f7',i*2.5);box(19.4,22,1.8,.35,9,'#e9ecee');}
+ if(!yb||yb.st==='locked'||yb.st==='avail'||yb.st==='queued'){if(vp('Y1')>0){box(22,18.5,.2,2.4,10,'#555');box(24.3,18.5,.2,2.4,10,'#555');drawTopside(21.9,18.4,10,topP());}else dashedRect(21.9,18.4,2.6,2.6,'rgba(255,255,255,.6)');}
+ if(['Y1','Y2','Y3','Y4','Y5','Y6','Y7'].some(act))crane(21.7,21.4,110,-.4+Math.sin(A.t*.3)*.5);}
+function jacket(p){const x0=42.2,y0=10.2,top=46*Math.min(1,p*1.15);const L=[[.15,.15],[2.45,.15],[.15,2.45],[2.45,2.45]],col='#e0b53a';
+ for(const [a,b] of L){const w=iso(x0+a,y0+b,0);ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(w[0],w[1],6+Math.sin(A.t*2+a)*1.5,3,0,0,7);ctx.stroke();}
+ L.slice(0,3).forEach(([a,b])=>l3(x0+a,y0+b,0,x0+a,y0+b,top,col,2.4));
+ for(let z=0;z<top-8;z+=16){const z2=Math.min(top,z+16);l3(x0+2.45,y0+.15,z,x0+2.45,y0+2.45,z2,col,1);l3(x0+2.45,y0+2.45,z,x0+2.45,y0+.15,z2,col,1);l3(x0+.15,y0+2.45,z,x0+2.45,y0+2.45,z2,col,1);l3(x0+2.45,y0+2.45,z,x0+.15,y0+2.45,z2,col,1);}
+ l3(x0+2.45,y0+2.45,0,x0+2.45,y0+2.45,top,col,2.4);if(p>=1)l3(x0+.15,y0+2.35,0,x0+.15,y0+2.35,40,'#777',1.4);}
+function platform(){const p1=vp('P1'),st=S.tasks.P2;if(p1<=0)return;jacket(p1);
+ if(st.st==='done')drawTopside(42.2,10.2,48,topP());
+ else if(st.st==='active'&&vp('P2')>=.6){const q=clamp((vp('P2')-.6)/.32,0,1);if(q<1)drawVessel('hlv',43.5,12.9,{});drawTopside(42.2,10.2,lerp(84,48,q),topP());}}
+function drawWTG(u,stage,live,aux){box(u.x-.12,u.y-.12,.24,.24,14,'#e7c234');if(stage<2)return;const b=iso(u.x,u.y,14),t=iso(u.x,u.y,112);
+ ctx.fillStyle='#eef1f3';ctx.beginPath();ctx.moveTo(b[0]-2.8,b[1]);ctx.lineTo(b[0]+2.8,b[1]);ctx.lineTo(t[0]+1.4,t[1]);ctx.lineTo(t[0]-1.4,t[1]);ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=.6;ctx.stroke();
+ box(u.x-.08,u.y-.1,.3,.16,7,'#f3f5f6',109);const hub=[t[0]-7,t[1]-1];const ang=(live?A.rot:0)+u.ph;ctx.strokeStyle='#f8fafb';ctx.lineWidth=2.2;ctx.lineCap='round';ctx.beginPath();
+ for(let k=0;k<3;k++){const a=ang+k*2.094;ctx.moveTo(hub[0],hub[1]);ctx.lineTo(hub[0]+Math.cos(a)*40,hub[1]+Math.sin(a)*40);}ctx.stroke();ctx.strokeStyle='rgba(80,90,100,.35)';ctx.lineWidth=.6;ctx.stroke();
+ ctx.fillStyle='#dde3e6';ctx.beginPath();ctx.arc(hub[0],hub[1],2.6,0,7);ctx.fill();if(aux&&Math.sin(A.t*3+u.ph)>.2){ctx.fillStyle='#ff3030';ctx.fillRect(t[0]+3,t[1]-9,3,3);}}
+function drawVessel(type,x,y,o){o=o||{};const bob=Math.sin(A.t*2+x*1.3)*1.4;const L={sup:.9,clv:1.5,hlv:o.carry?3:2,wtiv:1.5,cargo:1.7}[type]||1.2,B=type==='hlv'?(o.carry?1.5:.7):.45;
+ const hull={sup:'#f1f1ee',clv:'#b8352a',hlv:'#2c3e50',wtiv:'#e07b22',cargo:'#36505f'}[type];
+ if(o.moving){const w=iso(x+L/2,y,0);ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(w[0],w[1]);ctx.lineTo(w[0]+22,w[1]+9);ctx.moveTo(w[0],w[1]+2);ctx.lineTo(w[0]+16,w[1]+14);ctx.stroke();}
+ if(type==='wtiv')for(const [a,b] of[[-.6,-.18],[.6,-.18],[-.6,.18],[.6,.18]])l3(x+a,y+b,-10,x+a,y+b,60,'#666',1.6);
+ box(x-L/2,y-B/2,L,B,6,hull,bob-2);box(x+L/2-.38,y-B/2+.06,.3,Math.min(.5,B-.12),11,'#f5f5f5',bob+4);
+ if(type==='clv'){const c=iso(x-.15,y,bob+4);ctx.fillStyle='#262626';ctx.beginPath();ctx.ellipse(c[0],c[1]-3,11,5.5,0,0,7);ctx.fill();ctx.fillStyle='#b5651d';ctx.beginPath();ctx.ellipse(c[0],c[1]-4,9,4.5,0,0,7);ctx.fill();}
+ if(type==='hlv'&&!o.carry){l3(x-.6,y,bob+4,x-.6,y,bob+62,'#f2c230',2.6);l3(x-.6,y,bob+62,x-1.5,y+.4,bob+40,'#f2c230',1.6);l3(x-.1,y-.2,bob+4,x-.1,y-.2,bob+48,'#f2c230',2.2);}
+ if(type==='wtiv'){l3(x-.3,y,bob+4,x-.3,y,bob+70,'#f2c230',2.2);l3(x-.3,y,bob+70,x+.4,y-.4,bob+90,'#f2c230',1.4);}
+ if(type==='sup'){l3(x-.4,y-.15,bob+4,x-.4,y,bob+16,'#ff8a2b',1.6);l3(x-.4,y+.15,bob+4,x-.4,y,bob+16,'#ff8a2b',1.6);}
+ if(type==='cargo'){for(let i=0;i<3;i++)box(x-.6+i*.35,y-.15,.3,.3,6,['#d35400','#2980b9','#27ae60'][i],bob+4);}
+ if(o.carry)drawTopside(x-1.3,y-1.3,bob+6,topP());
+ if(o.wow){const t=iso(x,y,bob+(o.carry?100:70));ctx.save();ctx.font=`bold ${Math.round(11/cam.z)}px Rubik,sans-serif`;ctx.textAlign='center';const w=ctx.measureText('WOW').width+8/cam.z;ctx.fillStyle='rgba(180,40,40,.9)';ctx.fillRect(t[0]-w/2,t[1]-14/cam.z,w,16/cam.z);ctx.fillStyle='#fff';ctx.fillText('WOW',t[0],t[1]-2/cam.z);ctx.restore();}}
+function vesselList(add){
+ for(const t of TASKS){const st=S.tasks[t.id];if(st.st!=='active')continue;if(!CREWS[t.crew].v&&t.id!=='P3')continue;
+  const p=vp(t.id),wow=st.wow||st.hold>0;let x,y,type=t.crew,moving=!wow,carry=false;
+  if(['C0','C4','C5','C6'].includes(t.id)){[x,y]=pathAt(RP.off.length?RP.off:[[30,11],[41,11]],p);y+=.35;}
+  else if(t.id==='C8'){x=41;y=13;moving=false;}
+  else if(t.id==='P1'){x=41;y=13.4;moving=false;}
+  else if(t.id==='P2'){if(p>=.6)continue;[x,y]=pathAt(TOP_PATH,p/.6);carry=true;}
+  else if(t.id==='P3'){type='sup';x=45.7;y=12.8;moving=false;}
+  else if(t.site==='wf'){const b=t.id[1],kind=t.id[2];const tur=TURB.filter(u=>u.b===b);
+   if(kind==='2'){const s=Math.min(3,Math.floor(p*4));const ry=BLOCKS.find(B=>B.id===b).rows[s];x=lerp(46,61,p*4-s);y=ry+.35;}
+   else{const u=tur[Math.min(19,Math.floor(p*20))];x=u.x-.75;y=u.y+.45;moving=false;}}
+  else continue;
+  add(x+y+.6,()=>drawVessel(type,x,y,{wow,moving,carry}));}}
+function cableObjs(add){
+ if(act('C2'))add(TJB[0]+TJB[1]+1,()=>{box(TJB[0]+.1,TJB[1]+.2,.7,.5,8,'#d35400');l3(TJB[0]+.7,TJB[1]+.45,8,TJB[0]+.2,TJB[1]+.45,48,'#555',2);box(TJB[0]+.1,TJB[1]+.75,.6,.25,6,'#2c6e9e');});
+ if(vp('C3')>0||vp('C5')>0)add(TJB[0]+TJB[1]+.9,()=>box(TJB[0]+.2,TJB[1]+.2,.6,.6,3,'#9c9c96'));}
+// workers
+const AREA={O3:[11,7.6,1.9,7.8],O7:[11,7.6,1.9,7.8],O4:[13.1,7.6,2.8,7],O8:[13.3,7.8,2.4,6.6],O5:[8.3,7.6,2.3,7.8],O6:[8.3,7.6,2.3,7.8],O9:[16.2,9.5,1.6,4],O10:[16.2,13.8,1.6,1.9],O11:[16.2,7.5,1.6,1.6]};
+function workArea(t){if(t.site==='grid')return t.id==='G4'?[4.6,12.3,3.6,1.2]:[3.1,12.4,1.9,2.2];if(t.site==='oncs')return AREA[t.id]||[8.3,7.3,9.4,8.4];if(t.site==='yard')return[21.7,18.2,3,3];
+ if(t.site==='cable'){if(t.id==='C1'||t.id==='C3')return'route';if(t.id==='C2'||t.id==='C7')return[TJB[0]-.4,TJB[1]-.3,1.8,1.6];return null;}
+ if(t.site==='comm')return{K1:[3.1,12.4,1.9,2.2],K2:[11,7.6,1.9,7.8],K3:[8.3,7.6,2.3,7.8],K4:[13.3,7.8,2.4,6.6],K5:[16.2,7.5,1.6,6],K6:[TJB[0]-.3,TJB[1]-.3,1.6,1.6]}[t.id]||null;return null;}
+function randIn(a){if(a==='route'){const r=S.route.on[Math.floor(Math.random()*S.route.on.length)]||ON_S;return[r[0]+Math.random(),r[1]+Math.random()];}return[a[0]+Math.random()*a[2],a[1]+Math.random()*a[3]];}
+function workers(dt){const alive={};const out=[];
+ for(const t of TASKS){if(!act(t.id))continue;const a=workArea(t);if(!a)continue;alive[t.id]=1;let ws=A.workers[t.id];if(!ws){ws=A.workers[t.id]=[];for(let i=0;i<4;i++){const [x,y]=randIn(a);const [tx,ty]=randIn(a);ws.push({x,y,tx,ty});}}
+  const col=t.crew==='civ'?'#ff8a1e':t.crew==='ei'?'#ffd21e':'#3fa9ff';const paused=S.tasks[t.id].hold>0;
+  for(const w of ws){if(!paused&&S.speed>0){const dx=w.tx-w.x,dy=w.ty-w.y,d=Math.hypot(dx,dy);if(d<.05){[w.tx,w.ty]=randIn(a);}else{const s=Math.min(d,.6*dt);w.x+=dx/d*s;w.y+=dy/d*s;}}out.push([w.x,w.y,col]);}}
+ for(const k in A.workers)if(!alive[k])delete A.workers[k];return out;}
+function drawWorker(x,y,col){const p=iso(x,y);ctx.fillStyle=col;ctx.fillRect(p[0]-1.6,p[1]-6,3.2,5);ctx.fillStyle='#333';ctx.fillRect(p[0]-1.6,p[1]-1.5,1.2,1.5);ctx.fillRect(p[0]+.4,p[1]-1.5,1.2,1.5);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p[0],p[1]-7.5,1.7,0,7);ctx.fill();}
+// delivery animations
+const DPATH={grid:[[-2,17.5],[7.5,17.5],[7.5,13.3],[5.6,13.3]],oncs:[[-2,17.5],[7.5,17.5],[7.5,11.5],[9.4,11.5]],yard:[[-2,17.5],[22.6,17.5],[22.6,18.4]],ship:[[63,23.6],[42,22.7],[31,21.6],[28.4,20.3]]};
+const DEST={GRIDEQ:'grid',AIS:'oncs',TX1:'oncs',VLV1:'oncs',DCEQ1:'oncs',CP1:'oncs',STEEL:'yard',TX2:'yard',VLV2:'yard',GIS:'yard',CABLE:'ship',JACKET:'ship',MP:'ship',ARRAY:'ship',WTG:'ship'};
+function spawnDelivery(id){const d=DEST[id];if(!d)return;A.anims.push({k:d==='ship'?'ship':'truck',pts:DPATH[d],t:0,dur:d==='ship'?9:6,big:['TX1','TX2'].includes(id)});}
+function drawTruck(x,y,big){box(x-.35,y-.12,.25,.24,7,'#d9483b');box(x-.1,y-.12,.6,.24,3,'#444');if(big)box(x,y-.14,.4,.28,12,'#6d7f72',3);else box(x,y-.12,.4,.24,8,'#c9a26b',3);}
+
+function collect(o,dt){const add=(k,f)=>o.push({k,f});
+ for(const t of TREES)add(t.x+t.y,()=>drawTree(t));for(const h of HOUSES)add(h.x+h.y,()=>drawHouse(h));
+ for(const [x,y] of PYLONS)add(x+y,()=>drawPylon(x,y));add(1,conductors);
+ add(9.5,gridSS);add(19.9,oncs);add(37.5,yard);add(52.5,platform);
+ const E=sldE(),live=S.phase==='done'||S.sld.REL;
+ BLOCKS.forEach(B=>{const mp=Math.floor(vp(`W${B.id}1`)*20),wt=Math.floor(vp(`W${B.id}3`)*20),aux=E['f'+B.id];TURB.filter(u=>u.b===B.id).forEach((u,i)=>{if(i<mp)add(u.x+u.y,()=>drawWTG(u,i<wt?2:1,live,aux));});});
+ vesselList(add);cableObjs(add);
+ for(let i=A.anims.length-1;i>=0;i--){const a=A.anims[i];a.t+=dt/a.dur;if(a.t>=1){A.anims.splice(i,1);continue;}const [x,y]=pathAt(a.pts,a.t);if(a.k==='truck')add(x+y,()=>drawTruck(x,y,a.big));else add(x+y,()=>drawVessel('cargo',x,y,{moving:true}));}
+ const ws=workers(dt);add(9999,()=>{for(const [x,y,c] of ws)drawWorker(x,y,c);});}
+
+// ================= labels & overlays =================
+const LABELS=[{id:'grid',x:3,y:8.5,z:72,n:'Grid 400 kV'},{id:'oncs',x:12.5,y:7.5,z:112,n:'Onshore converter'},{id:'cable',x:TJB[0]+.5,y:TJB[1]+.5,z:34,n:'Landfall'},{id:'yard',x:22.5,y:18.5,z:108,n:'Fab yard & harbour'},{id:'offcs',x:43.5,y:10.5,z:150,n:'Offshore converter'},{id:'wf',x:54.5,y:.8,z:150,n:'Wind farm 900 MW'}];
+const FEAT=[[38,8.8,'Natura 2000 reef'],[36.2,17,'Shipping lane'],[44.6,20.4,'Gas pipeline'],[33.4,8.2,'Telecom cable'],[32.6,15.2,'Boulder field'],[39.5,3,'Sandwaves'],[18.5,1,'Village'],[24,5.5,'Wetland']];
+let labelRects=[];
+function rrect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function drawLabels(){labelRects=[];ctx.textBaseline='middle';ctx.textAlign='left';
+ if(cam.z>.5){ctx.font='italic 11px Rubik,sans-serif';for(const [x,y,t] of FEAT){const [sx,sy]=toScreen(...iso(x,y));if(sx<-80||sx>W+80||sy<0||sy>H)continue;ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillText(t,sx-ctx.measureText(t).width/2+1,sy+1);ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillText(t,sx-ctx.measureText(t).width/2,sy);}}
+ ctx.font='700 12px Rubik,sans-serif';
+ for(const L of LABELS){const [sx,sy]=toScreen(...iso(L.x,L.y,L.z));if(sx<-120||sx>W+120||sy<20||sy>H-40)continue;const pr=Math.round(siteProg(L.id)*100);const txt=`${L.n} · ${pr}%`;const w=ctx.measureText(txt).width+16,h=22,x=sx-w/2,y=sy-h-6;
+  const anyAct=TASKS.some(t=>t.site===L.id&&act(t.id));const bc=pr>=100?'#62d36f':anyAct?'#ffb340':'#86a6b9';
+  ctx.fillStyle='rgba(14,28,38,.9)';rrect(x,y,w,h,3);ctx.fill();ctx.strokeStyle=bc;ctx.lineWidth=2;ctx.stroke();ctx.fillStyle=bc;ctx.beginPath();ctx.moveTo(sx-5,y+h);ctx.lineTo(sx+5,y+h);ctx.lineTo(sx,y+h+6);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(txt,x+8,y+h/2+1);labelRects.push({id:L.id,x,y,w,h:h+6});}}
+let rain=[];for(let i=0;i<90;i++)rain.push([Math.random(),Math.random(),.6+Math.random()*.6]);
+function drawWeather(){const rough=S.storm>0||S.hs>3.1;if(!rough)return;ctx.fillStyle='rgba(20,30,45,.22)';ctx.fillRect(0,0,W,H);ctx.strokeStyle='rgba(200,220,240,.45)';ctx.lineWidth=1;ctx.beginPath();for(const r of rain){const x=((r[0]*W+A.t*90*r[2])%W),y=((r[1]*H+A.t*520*r[2])%H);ctx.moveTo(x,y);ctx.lineTo(x-5,y+14);}ctx.stroke();}
+function drawConfetti(dt){if(!A.confetti.length)return;for(let i=A.confetti.length-1;i>=0;i--){const c=A.confetti[i];c.x+=c.vx*dt;c.y+=c.vy*dt;c.vy+=60*dt;c.r+=dt*5;if(c.y>H+20){A.confetti.splice(i,1);continue;}ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.r);ctx.fillStyle=c.c;ctx.fillRect(-4,-2,8,4);ctx.restore();}}
+function confetti(){for(let i=0;i<180;i++)A.confetti.push({x:Math.random()*W,y:-Math.random()*H*.6,vx:(Math.random()-.5)*80,vy:40+Math.random()*120,r:Math.random()*6,c:pick(['#ffd447','#7fd8ff','#c27cff','#62d36f','#ff6b3d'])});}
+
+function draw(dt){ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#0d2333';ctx.fillRect(0,0,cv.width,cv.height);
+ ctx.setTransform(cam.z*DPR,0,0,cam.z*DPR,(W/2-cam.x*cam.z)*DPR,(H/2-cam.y*cam.z)*DPR);
+ const [ix0,iy0]=toIso(-60,-60),[ix1,iy1]=toIso(W+60,H+200);drawTerrain(ix0,iy0,ix1,iy1);drawGround();
+ const o=[];collect(o,dt);o.sort((a,b)=>a.k-b.k);for(const q of o)q.f();
+ ctx.setTransform(DPR,0,0,DPR,0,0);drawLabels();drawWeather();drawConfetti(dt);}
+
+// ================= input =================
+const ptrs=new Map();let drag=null,pinch=null,moved=false;
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId);}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===1){drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y};moved=false;}
+ else if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:cam.z,mx:(a.x+b.x)/2,my:(a.y+b.y)/2,cx:cam.x,cy:cam.y};drag=null;moved=true;}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)){hover(e.clientX,e.clientY);return;}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);const nz=clamp(pinch.z*d/pinch.d,.25,2.2);const wx=(pinch.mx-W/2)/pinch.z+pinch.cx,wy=(pinch.my-H/2)/pinch.z+pinch.cy;const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;cam.z=nz;cam.x=wx-(mx-W/2)/nz;cam.y=wy-(my-H/2)/nz;clampCam();}
+ else if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>8)moved=true;if(moved){cam.x=drag.cx-dx/cam.z;cam.y=drag.cy-dy/cam.z;clampCam();}}});
+function pUp(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(ptrs.size===0){if(drag&&!moved&&e.type==='pointerup')tap(e.clientX,e.clientY);drag=null;pinch=null;}else if(ptrs.size===1){pinch=null;const [a]=[...ptrs.values()];drag={x:a.x,y:a.y,cx:cam.x,cy:cam.y};moved=true;}}
+cv.addEventListener('pointerup',pUp);cv.addEventListener('pointercancel',pUp);
+cv.addEventListener('wheel',e=>{e.preventDefault();const nz=clamp(cam.z*Math.exp(-e.deltaY*.0015),.25,2.2);const [wx,wy]=toIso(e.clientX,e.clientY);cam.z=nz;cam.x=wx-(e.clientX-W/2)/nz;cam.y=wy-(e.clientY-H/2)/nz;clampCam();},{passive:false});
+function tileAt(sx,sy){const [px,py]=toIso(sx,sy);return isoToTile(px,py);}
+function hover(sx,sy){if(!UI.route||S.route.confirmed){UI.hover=null;return;}const [fx,fy]=tileAt(sx,sy);const tx=Math.floor(fx),ty=Math.floor(fy);if(UI.hover&&UI.hover[0]===tx&&UI.hover[1]===ty)return;UI.hover=[tx,ty];
+ const seg=UI.route,arr=S.route[seg];UI.preview=null;if(segDone(seg)||routeCost(seg,tx,ty)===Infinity)return;const from=arr.length?arr[arr.length-1]:segStart(seg);UI.preview=findPath(seg,from,[[tx,ty]],arr);}
+function siteAt(fx,fy){for(const id of['grid','oncs','yard','offcs','wf'])if(inR(fx,fy,SITES[id].r))return id;
+ const tx=Math.floor(fx),ty=Math.floor(fy);if([...S.route.on,...S.route.off].some(p=>p[0]===tx&&p[1]===ty))return'cable';if(Math.abs(fx-TJB[0]-.5)<1.6&&Math.abs(fy-TJB[1]-.5)<1.6)return'cable';return null;}
+function tap(sx,sy){
+ if(UI.route){const [fx,fy]=tileAt(sx,sy);routeTap(Math.floor(fx),Math.floor(fy));updRouteBar();return;}
+ for(const L of labelRects)if(sx>=L.x&&sx<=L.x+L.w&&sy>=L.y&&sy<=L.y+L.h){openPanel('site:'+L.id);return;}
+ for(const dz of[0,30,60,95]){const [fx,fy]=tileAt(sx,sy+dz*cam.z);const s=siteAt(fx,fy);if(s){openPanel('site:'+s);return;}}
+ closePanel();}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();setSpeed(S.speed?0:(UI.lastSpeed||1));}else if(['Digit1','Digit2','Digit3'].includes(e.code))setSpeed(+e.code.slice(5));else if(e.code==='Escape'){if(UI.sldOpen)closeSLD();else if(UI.route)stopRoute();else closePanel();}});
+
+// ================= panels =================
+function dirty(){UI.sig='';}
+function openPanel(id){if(UI.route)stopRoute();UI.panel=id;UI.sig='';$('#panel').classList.remove('hidden');document.body.classList.add('panel-open');renderPanel();$('#pb').scrollTop=0;}
+function closePanel(){UI.panel=null;$('#panel').classList.add('hidden');document.body.classList.remove('panel-open');}
+const chipOf=st=>({locked:['locked','Locked'],avail:['avail','Ready'],queued:['queued','Queued'],active:['active','In progress'],done:['done','Done ✓']})[st];
+function taskCard(t){const st=S.tasks[t.id],c=CREWS[t.crew];const [cc,cl]=chipOf(st.st);const wow=st.st==='active'&&(st.wow||st.hold>0);
+ let h=`<div class="card ${st.st}"><div class="ch"><b>${t.n}</b><span class="chip ${wow?'wow':cc}" data-live="c:${t.id}">${wow?(st.hold>0?'On hold':'Waiting on weather'):cl}</span></div><div class="cd">${t.desc}</div>
+ <div class="cm">${CICON[t.crew]} ${c.s} · ${tDays(t)} days · ${fmtM(tCost(t))}${t.m?` · Hs ≤ ${hsLim(t)} m`:''}</div>`;
+ if(st.st==='locked'){const m=missing(t);h+=`<div class="miss">Needs: ${m.join(' · ')}</div>`;}
+ if(st.st==='active'||st.st==='queued')h+=`<div class="pbar"><i data-live="p:${t.id}" style="width:${st.p*100}%"></i></div><div class="cs" data-live="s:${t.id}">${liveTxt(t)}</div>`;
+ if(st.st==='avail')h+=`<button class="btn go" data-act="start:${t.id}">Start · ${fmtM(tCost(t))}</button>`;
+ return h+'</div>';}
+function liveTxt(t){const st=S.tasks[t.id];if(st.st==='queued')return S.crews[t.crew]?`Waiting for a free ${CREWS[t.crew].s}…`:`No ${CREWS[t.crew].s} — charter or hire one in Crews.`;
+ const left=Math.ceil((1-st.p)*tDays(t));if(st.hold>0)return`On hold ${st.hold} more day(s) · ~${left} working days left`;if(st.wow)return`Waiting on weather (Hs ${S.hs.toFixed(1)} m > ${hsLim(t)} m) · ~${left} days left`;return`${Math.round(st.p*100)}% · ~${left} days left`;}
+function routeSummary(){if(!S.route.on.length&&!S.route.off.length)return'<div class="miss">No route drawn yet.</div>';
+ return`<div class="kv"><span>Total length</span><b>${RS.km} km</b><span>Onshore / offshore tiles</span><b>${RS.onT} / ${RS.offT}</b><span>Pipeline + telecom crossings</span><b>${RS.cross}</b><span>Shipping-lane tiles</span><b>${RS.lane}</b><span>Boulder / sandwave tiles</span><b>${RS.boulder} / ${RS.sandw}</b><span>Forest / road / river (onshore)</span><b>${RS.forest} / ${RS.road} / ${RS.river}</b><span>Cable cost (est.)</span><b>${fmtM(Math.round(RS.km*1.6))}</b></div>`;}
+function panelSite(id){const s=SITES[id];let h=`<p class="intro">${s.d}</p><div class="sbar"><span>Site progress</span><div class="pbar"><i data-live="sp:${id}" style="width:${siteProg(id)*100}%"></i></div><b data-live="spt:${id}">${Math.round(siteProg(id)*100)}%</b></div>`;
+ if(id==='cable')h+=`<h4>Route</h4>${routeSummary()}<button class="btn wide" data-act="open:route">Open route planner</button><h4>Tasks</h4>`;
+ if(id==='wf'){BLOCKS.forEach(B=>{h+=`<h4>Block ${B.id} · 20 turbines, 4 strings</h4>`+TASKS.filter(t=>t.site==='wf'&&t.id[1]===B.id).map(taskCard).join('');});}
+ else h+=TASKS.filter(t=>t.site===id).map(taskCard).join('');
+ if(id==='comm')h+=energiseBox();
+ if(id!=='comm')h+=`<button class="btn wide" data-act="goto:${id}">Centre map on site</button>`;
+ return{t:s.n,h};}
+function energiseBox(){const ready=TASKS.filter(t=>t.test).every(t=>done(t.id));
+ return`<h4>Energisation</h4><div class="chain"><span>400 kV grid</span>→<span>OnCS</span>→<span>±320 kV DC cable</span>→<span>OffCS</span>→<span>66 kV array</span>→<span>60 WTG</span></div>
+ ${S.phase==='done'?`<p class="intro">Link energised on ${fmtDate(S.wonDay)} — ${RATED} MW to shore. Revenue so far: ${fmtM(S.revenue)}.</p>`:`<p class="intro">${ready?'All tests passed. Run the switching programme to energise the link, station by station.':'All eight test packages must be complete before the switching programme unlocks.'}</p>`}
+ <button class="btn wide" data-act="sld" ${ready?'':'disabled'} style="${ready?'background:#8a2d1c':''}">⚡ ${S.phase==='done'?'View single-line diagram':'Open switching programme'}</button>`;}
+function panelSites(){let h='<p class="intro">Tap a site to open it, or tap it on the map.</p>';for(const id of SITE_ORDER){const pr=siteProg(id);const a=TASKS.filter(t=>t.site===id&&act(t.id)).length,r=TASKS.filter(t=>t.site===id&&S.tasks[t.id].st==='avail').length;
+ h+=`<div class="card"><div class="ch"><b>${SITES[id].n}</b><span class="chip ${pr>=1?'done':a?'active':r?'avail':''}">${pr>=1?'Done ✓':a?a+' active':r?r+' ready':'—'}</span></div><div class="pbar"><i data-live="sp:${id}" style="width:${pr*100}%"></i></div><div class="row" style="margin-top:6px"><button class="grow" data-act="open:site:${id}">Open</button>${id!=='comm'?`<button data-act="goto:${id}">Show on map</button>`:''}</div></div>`;}return{t:'Sites',h};}
+function panelProcure(){let h='<p class="intro">Long-lead equipment. You pay 20% when ordering and 80% on delivery. Installation can’t start until the item arrives — order early!</p>';
+ for(const it of ITEMS){const s=S.items[it.id],c=iCost(it);const ch=s.st==='delivered'?['done','Delivered ✓']:s.st==='ordered'?['active','In production']:['','Not ordered'];
+  h+=`<div class="card ${s.st==='delivered'?'done':''}"><div class="ch"><b>${it.n}</b><span class="chip ${ch[0]}">${ch[1]}</span></div><div class="cd">${it.note}</div><div class="cm">⏱ ${Math.round(iLead(it)/30)} months · ${fmtM(s.st==='none'?c:s.cost)}</div>`;
+  if(s.st==='ordered')h+=`<div class="pbar"><i data-live="ip:${it.id}" style="width:${(1-s.rem/s.lead)*100}%"></i></div><div class="cs" data-live="is:${it.id}">${s.rem} days to delivery</div>`;
+  if(s.st==='none')h+=it.route&&!S.route.confirmed?'<div class="miss">Needs a confirmed cable route (length).</div>':`<button class="btn go" data-act="order:${it.id}">Order · ${fmtM(Math.round(c*2)/10)} now</button>`;h+='</div>';}return{t:'Procurement',h};}
+function panelCrews(){let burn=.22+QA[S.qa].oh;for(const k in CREWS)burn+=S.crews[k]*CREWS[k].rate;
+ let h=`<p class="intro">Every task needs a free unit of its crew type. Vessels are chartered by the day — release them when idle. Marine work stops when the waves exceed the vessel’s limit.</p><div class="kv"><span>Daily burn (overheads + crews)</span><b>${fmtM(burn)}/day</b><span>Offshore wave height now</span><b data-live="hs:x">Hs ${S.hs.toFixed(1)} m</b></div>`;
+ for(const k in CREWS){const c=CREWS[k],u=inUse(k);h+=`<div class="card"><div class="ch"><b>${CICON[k]} ${c.n}</b><span class="chip ${u?'active':''}">${u} / ${S.crews[k]} busy</span></div><div class="cm">${fmtM(c.rate)}/day each · mobilisation ${fmtM(c.hire)}${c.v?` · works up to Hs ${c.hs} m`:''}</div>${c.v&&S.idle[k]>10?`<div class="miss">Idle ${S.idle[k]} days</div>`:''}<div class="row" style="margin-top:6px"><button class="grow" data-act="fire:${k}" ${S.crews[k]>u?'':'disabled'}>− Release</button><b style="min-width:26px;text-align:center;font-size:16px">${S.crews[k]}</b><button class="grow" data-act="hire:${k}" ${S.crews[k]<c.max?'':'disabled'}>+ ${c.v?'Charter':'Hire'}</button></div></div>`;}
+ h+=`<h4>Quality & HSE programme</h4><p class="intro">More supervision costs more per day but means fewer incidents and fewer test failures.</p><div class="seg">${Object.entries(QA).map(([k,q])=>`<button data-act="qa:${k}" class="${S.qa===k?'on':''}">${q.n}<br><small>+${fmtM(q.oh)}/d</small></button>`).join('')}</div>`;return{t:'Crews & vessels',h};}
+function panelRoute(){const lk=S.route.confirmed;let h=`<p class="intro">Plan the export cable like a coaster track. <b>Onshore:</b> from the converter station to the transition joint bay behind the dunes — avoid the village and wetland; roads and rivers need HDDs. <b>Offshore:</b> from the HDD exit to the platform — the Natura 2000 reef is off-limits; pipeline and telecom crossings need agreements and rock berms; the shipping lane needs deeper burial; boulders and sandwaves need clearance.</p>${routeSummary()}`;
+ for(const seg of['on','off']){const dn=segDone(seg),n=S.route[seg].length;h+=`<div class="card"><div class="ch"><b>${seg==='on'?'Onshore segment':'Offshore segment'}</b><span class="chip ${dn?'done':n?'active':''}">${dn?'Complete ✓':n?'Partial':'Empty'}</span></div>${lk?'':`<div class="row" style="margin-top:6px"><button class="grow" data-act="route:draw:${seg}">✏ Draw on map</button><button class="grow" data-act="route:auto:${seg}">Auto-route</button></div>`}</div>`;}
+ h+=lk?'<p class="intro" style="color:#9be8a6">Route confirmed and locked. Survey and cable manufacture are unlocked.</p>':`<button class="btn wide" data-act="route:confirm" ${segDone('on')&&segDone('off')?'':'disabled'} style="background:#2f6b3a">✔ Confirm route</button>`;return{t:'Cable route planner',h};}
+function panelProgress(){const tp=totalProg(),left=DEADLINE-S.day;let h=`<div class="sbar"><b>Overall</b><div class="pbar"><i style="width:${tp*100}%"></i></div><b>${Math.round(tp*100)}%</b></div>`;
+ for(const id of SITE_ORDER){const p=siteProg(id);h+=`<div class="sbar"><span>${SITES[id].n}</span><div class="pbar"><i style="width:${p*100}%"></i></div><b>${Math.round(p*100)}%</b></div>`;}
+ h+=`<div class="kv" style="margin-top:12px"><span>Target energisation</span><b>30 Sep 2030</b><span>${left>=0?'Days remaining':'Days late'}</span><b>${Math.abs(left)}</b><span>Cash</span><b>${fmtM(S.money)}</b><span>Spent so far</span><b>${fmtM(S.spent)}</b><span>Liquidated damages</span><b>${fmtM(S.ld)}</b><span>HSE incidents</span><b>${S.incidents}</b><span>Test defects found</span><b>${S.defects}</b><span>Quality & HSE programme</span><b>${QA[S.qa].n}</b></div>
+ <button class="btn wide" data-act="scores" style="margin-top:12px">🏆 High scores</button><button class="btn wide" data-act="newgame" style="background:#5a2a24">Start a new project</button>`;return{t:'Project progress',h};}
+function panelNews(){return{t:'Project news',h:S.msgs.length?S.msgs.map(m=>`<div class="msg ${m.k}"><i>${fmtDate(m.d)}</i>${m.t.replace(/</g,'&lt;')}</div>`).join(''):'<p class="intro">No news yet.</p>'};}
+function panelHelp(){return{t:'How to play',h:`<p class="intro">You are project director for <b>Nordvind 1</b>: a 900 MW offshore wind farm and a ±320 kV symmetric-monopole HVDC link to shore. Energise before <b>30 September 2030</b> and keep the budget, HSE record and quality high.</p>
+ <h4>Game loop</h4><ul style="padding-left:18px;margin:4px 0;font-size:12.5px"><li><b>Procure</b> long-lead items early; converter transformers take ~20 months.</li><li><b>Route</b>: draw or auto-route the export cable, then confirm it.</li><li>Tap a <b>site</b> on the map to start tasks. They need crews; marine tasks need chartered vessels and calm seas.</li><li>Watch <b>Hs</b> at the top: winter storms stop heavy lifts. Plan offshore campaigns for summer.</li><li>Finish the eight <b>test packages</b>, then run the <b>switching programme</b>.</li><li>Drag to pan, pinch or scroll to zoom. Space pauses; keys 1–3 set speed.</li></ul>
+ <h4>Glossary</h4><dl class="gl"><dt>OnCS / OffCS</dt><dd>Onshore / offshore converter station.</dd><dt>MMC</dt><dd>Modular multilevel converter: valves built from thousands of IGBT submodules, each with a capacitor.</dd><dt>Symmetric monopole</dt><dd>Two cables at +320 kV and −320 kV. No return current in earth or sea.</dd><dt>AIS / GIS</dt><dd>Air-insulated / gas-insulated (SF₆) switchgear.</dd><dt>Pre-insertion resistor</dt><dd>Limits transformer inrush and capacitor charging current at energisation; bypassed afterwards.</dd><dt>Deblock</dt><dd>Start firing the IGBTs. The converter becomes active.</dd><dt>Grid forming</dt><dd>The offshore converter creates the voltage and frequency of the offshore AC grid. Turbines can’t start without it.</dd><dt>HDD / TJB</dt><dd>Horizontal directional drilling at the landfall / transition joint bay where sea cable meets land cable.</dd><dt>UXO</dt><dd>Unexploded ordnance on the seabed.</dd><dt>Hs / WOW</dt><dd>Significant wave height / waiting on weather.</dd><dt>SAT / PTW</dt><dd>Site acceptance test / permit to work.</dd><dt>LDs</dt><dd>Liquidated damages for late completion.</dd></dl>
+ <p class="intro" style="margin-top:10px">Fictional project. Durations, costs and procedures are simplified for play and are not engineering guidance. Progress saves in this browser.</p><p class="copy" style="margin-top:8px">© Peter Sjögren</p>`};}
+const PANELS={sites:panelSites,procure:panelProcure,crews:panelCrews,route:panelRoute,progress:panelProgress,news:panelNews,help:panelHelp,comm:()=>panelSite('comm')};
+function panelSig(){const id=UI.panel;if(!id)return'';const ts=TASKS.map(t=>S.tasks[t.id].st+(S.tasks[t.id].wow||S.tasks[t.id].hold>0?'w':'')).join('');
+ if(id==='procure')return id+ITEMS.map(i=>S.items[i.id].st).join('')+S.route.confirmed;if(id==='crews')return id+JSON.stringify(S.crews)+TASKS.map(t=>S.tasks[t.id].st).join('')+S.qa+Object.values(S.idle).map(v=>v>10).join('');
+ if(id==='route')return id+S.route.on.length+'.'+S.route.off.length+S.route.confirmed;if(id==='progress')return id+Math.floor(S.day/3);if(id==='news')return id+S.msgs.length;if(id==='help')return id;
+ return id+ts+S.route.on.length+S.route.off.length+S.route.confirmed+ITEMS.map(i=>S.items[i.id].st[0]).join('')+S.phase;}
+function renderPanel(){if(!UI.panel)return;const sig=panelSig();if(sig===UI.sig){updLive();return;}UI.sig=sig;const id=UI.panel;const r=id.startsWith('site:')?panelSite(id.slice(5)):PANELS[id]();$('#pt').textContent=r.t;const sc=$('#pb').scrollTop;$('#pb').innerHTML=r.h;$('#pb').scrollTop=sc;}
+function updLive(){for(const el of $('#pb').querySelectorAll('[data-live]')){const [k,id]=el.dataset.live.split(/:(.+)/);
+ if(k==='p')el.style.width=S.tasks[id].p*100+'%';else if(k==='s')el.textContent=liveTxt(TK[id]);else if(k==='sp')el.style.width=siteProg(id)*100+'%';else if(k==='spt')el.textContent=Math.round(siteProg(id)*100)+'%';
+ else if(k==='ip'){const s=S.items[id];el.style.width=(1-s.rem/s.lead)*100+'%';}else if(k==='is')el.textContent=S.items[id].rem+' days to delivery';else if(k==='hs')el.textContent='Hs '+S.hs.toFixed(1)+' m';}}
+function onAct(a){const [k,v,w]=a.split(':');
+ if(k==='start')startTask(v);else if(k==='order')order(v);else if(k==='hire')hire(v);else if(k==='fire')fire(v);else if(k==='qa'){S.qa=v;msg(`Quality & HSE programme set to ${QA[v].n}.`);dirty();}
+ else if(k==='open')openPanel(w?v+':'+w:v);else if(k==='goto'){const c=SITES[v].c;focus(c[0],c[1],Math.max(cam.z,.7));if(innerWidth<760)closePanel();}
+ else if(k==='sld')openSLD();else if(k==='scores')showScores(null);else if(k==='newgame')askNew();
+ else if(k==='route'){if(v==='draw')startRoute(w);else if(v==='auto'&&w){autoRoute(w);dirty();}else if(v==='auto'){autoRoute(UI.route);updRouteBar();}else if(v==='undo'){const a2=S.route[UI.route];if(a2.length>1){a2.pop();routeChanged();}updRouteBar();}else if(v==='clear'){S.route[UI.route]=[];routeChanged();updRouteBar();}else if(v==='stop'){stopRoute();openPanel('route');}else if(v==='confirm')confirmRoute();}
+ renderPanel();}
+$('#pb').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)onAct(b.dataset.act);});
+$('#routebar').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)onAct(b.dataset.act);});
+$('#pclose').onclick=closePanel;
+document.querySelectorAll('#bottom [data-open]').forEach(b=>b.onclick=()=>{const id=b.dataset.open;if(UI.panel===id)closePanel();else openPanel(id);});
+function startRoute(seg){if(S.route.confirmed)return;closePanel();UI.route=seg;const s=segStart(seg),t=segTargets(seg)[0];focus((s[0]+t[0])/2,(s[1]+t[1])/2+.5,innerWidth<760?.62:.85);$('#routebar').classList.remove('hidden');$('#advisor').classList.add('hidden');updRouteBar();}
+function stopRoute(){UI.route=null;UI.preview=null;UI.hover=null;$('#routebar').classList.add('hidden');$('#advisor').classList.remove('hidden');}
+function updRouteBar(){if(!UI.route)return;const seg=UI.route;$('#rbT').textContent=seg==='on'?'Drawing onshore route':'Drawing offshore route';
+ $('#rbS').textContent=(segDone(seg)?'✓ Segment complete. ':(seg==='on'?'Tap tiles from the green start (converter station) to the red joint bay behind the dunes. ':'Tap tiles from the green HDD exit to a red tile beside the platform. '))+`Route: ${RS.km} km · ${RS.cross} crossing(s). Tap a route tile to cut back to it.`;}
+
+// ================= top bar, advisor =================
+function setSpeed(s){if(S.over||UI.modal)return;if(s>0)UI.lastSpeed=s;S.speed=s;document.querySelectorAll('#speeds button').forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
+document.querySelectorAll('#speeds button').forEach(b=>b.onclick=()=>setSpeed(+b.dataset.s));
+function layoutTop(){const h=$('#top').offsetHeight;$('#ticker').style.top=(h+4)+'px';if(innerWidth>760)$('#panel').style.top=(h+6)+'px';else $('#panel').style.top='';}
+let topH=0;
+function updTop(){const th=$('#top').offsetHeight;if(th!==topH){topH=th;layoutTop();}const m=$('#stMoney');m.textContent=fmtM(S.money);m.classList.toggle('neg',S.money<0);$('#stDate').textContent=fmtDate(S.day);
+ const w=$('#stWx');w.textContent=(S.storm>0?(innerWidth<540?'⚠ ':'Storm · '):'')+'Hs '+S.hs.toFixed(1)+' m';w.className='stat '+(S.storm>0||S.hs>2.5?'storm':S.hs>2?'rough':'calm');}
+function advice(){
+ if(S.phase==='done')return['Link in operation — the turbines are earning. Start a new project from Progress.','progress'];
+ if(!ITEMS.some(i=>S.items[i.id].st!=='none'))return['Order long-lead equipment first — converter transformers take ~20 months.','procure'];
+ const wv=TASKS.find(t=>S.tasks[t.id].st==='queued'&&S.crews[t.crew]===0);if(wv)return[`“${wv.n}” needs a ${CREWS[wv.crew].s}. Charter or hire one in Crews.`,'crews'];
+ if(!S.route.confirmed)return['Plan and confirm the export cable route so the cable can be made.','route'];
+ if(S.items.CABLE.st==='none')return['Route confirmed — order the HVDC cable in Procurement.','procure'];
+ if(TASKS.filter(t=>t.test).every(t=>done(t.id)))return['Everything tested. Open Energise and run the switching programme!','comm'];
+ for(const k in CREWS)if(CREWS[k].v&&S.idle[k]>20)return[`Your ${CREWS[k].s} has been idle ${S.idle[k]} days — release it to save ${fmtM(CREWS[k].rate)}/day.`,'crews'];
+ const av=TASKS.find(t=>S.tasks[t.id].st==='avail');if(av)return[`${TASKS.filter(t=>S.tasks[t.id].st==='avail').length} task(s) ready — e.g. “${av.n}” (${SITES[av.site].n}).`,'site:'+av.site];
+ const no=ITEMS.find(i=>S.items[i.id].st==='none');if(no)return[`Still not ordered: ${no.n}.`,'procure'];
+ const q=TASKS.filter(t=>S.tasks[t.id].st==='queued');if(q.length)return[`${q.length} task(s) queued for crews. More crews = faster progress.`,'crews'];
+ return['All work under way. Fast-forward and keep an eye on the weather.','progress'];}
+let advTarget='procure';
+function updAdvisor(){const [t,p]=advice();$('#advTxt').textContent=t;advTarget=p;}
+$('#advisor').onclick=()=>openPanel(advTarget);
+
+// ================= switching programme (SLD) =================
+const SLD_STEPS=[
+ {t:'Cancel all permits-to-work, clear the HV areas and sound the energisation siren.',ok:d=>d.PTW,dev:['PTW']},
+ {t:'Remove the safety earths from the 400 kV cable: open ES-G and ES-A.',ok:d=>!d.ES_G&&!d.ES_A,dev:['ES_G','ES_A']},
+ {t:'Close disconnector DS-G (off-load: the breaker is still open).',ok:d=>d.DS_G,dev:['DS_G']},
+ {t:'Close grid breaker CB-G to energise the 400 kV cable.',ok:d=>d.DS_G&&d.CB_G,dev:['CB_G']},
+ {t:'Close CB-A with the pre-insertion resistor in circuit (BY-A open). Wait until MMC-1 shows CHARGED.',ok:d=>d.CB_A&&(d.V1==='charged'||d.V1==='deblocked'),dev:['CB_A']},
+ {t:'Close BY-A to bypass the pre-insertion resistor.',ok:d=>d.BY_A&&d.CB_A&&d.V1!=='off'&&d.V1!=='charging',dev:['BY_A']},
+ {t:'Remove the DC earths: open ES-D1 (onshore) and ES-D2 (offshore).',ok:d=>!d.ES_D1&&!d.ES_D2,dev:['ES_D1','ES_D2']},
+ {t:'Close DC disconnectors DS-D1 and DS-D2 to connect the cable to both converters.',ok:d=>d.DS_D1&&d.DS_D2,dev:['DS_D1','DS_D2']},
+ {t:'Deblock MMC-1 in DC-voltage control and ramp the link to ±320 kV.',ok:d=>d.V1==='deblocked'&&d.udc>=319,dev:['V1']},
+ {t:'Open ES-66 on the offshore 66 kV busbar.',ok:d=>!d.ES_66,dev:['ES_66']},
+ {t:'Deblock MMC-2 in grid-forming mode: it creates the offshore 66 kV, 50 Hz grid.',ok:d=>d.V2==='deblocked'&&d.u66>=65.9,dev:['V2']},
+ {t:'Close feeder breakers CB-N, CB-C and CB-S to energise the array strings.',ok:d=>d.CB_N&&d.CB_C&&d.CB_S&&d.V2==='deblocked',dev:['CB_N','CB_C','CB_S']},
+ {t:'Release the turbines and ramp the power order to 900 MW.',ok:d=>d.REL,dev:['REL']}];
+const curStep=()=>{for(let i=0;i<SLD_STEPS.length;i++)if(!SLD_STEPS[i].ok(S.sld))return i;return SLD_STEPS.length;};
+const LBL={ES_G:'ES-G',DS_G:'DS-G',CB_G:'CB-G',ES_A:'ES-A',CB_A:'CB-A',BY_A:'BY-A',ES_D1:'ES-D1',DS_D1:'DS-D1',ES_D2:'ES-D2',DS_D2:'DS-D2',ES_66:'ES-66',CB_N:'CB-N',CB_C:'CB-C',CB_S:'CB-S',V1:'MMC-1',V2:'MMC-2'};
+const CL={ac:'#ff6b3d',dc:'#c27cff',dead:'#5f7380',earth:'#e8d34a',chg:'#ffb347'};
+let sldAnim=null;
+function slog(t,k){S.sld.log.unshift({t,k:k||''});if(S.sld.log.length>6)S.sld.log.length=6;}
+function minor(t){S.sldMinor++;slog('✋ '+t,'warn');sldRender();}
+function sldPenalty(days,m,t,hse){spend(m);UI.silent=true;for(let i=0;i<days;i++)tickDay();UI.silent=false;if(hse)S.incidents++;else S.sldPen++;slog(t,'bad');S.msgs.unshift({d:S.day,t,k:'bad'});sldRender();}
+function sldClick(id){const d=S.sld;if(UI.sldBusy)return;if(d.REL){slog('The link is in operation. No further switching.');sldRender();return;}
+ if(id!=='PTW'&&!d.PTW){sldPenalty(3,1,'🚨 STOP! Switching began while permits-to-work were still open: a cable jointer was still in the OnCS AC yard. Safety stand-down: 3 days, €1 M. Always clear the PTW board first.',true);return;}
+ const B=sldE();
+ switch(id){
+ case'PTW':if(d.PTW){slog('Permits already cancelled.');break;}d.PTW=true;slog('All 14 permits cancelled, HV areas cleared and locked, siren sounded.','ok');break;
+ case'ES_G':case'ES_A':if(!d[id]&&B.cableLive)return minor('Interlock: an earth switch can’t close onto a live cable.');d[id]=!d[id];slog(`${LBL[id]} ${d[id]?'closed (earthed)':'opened'}.`);break;
+ case'DS_G':if(d.CB_G)return minor('Interlock: a disconnector can’t make or break load current. Open CB-G first.');d.DS_G=!d.DS_G;slog(`DS-G ${d.DS_G?'closed':'opened'}.`);break;
+ case'CB_G':if(!d.CB_G){if(d.ES_G||d.ES_A)return minor('Interlock: the 400 kV cable is still earthed (ES-G / ES-A).');d.CB_G=true;slog(d.DS_G?'CB-G closed: 400 kV cable energised, charging current flowing.':'CB-G closed, but DS-G is open so nothing is energised.',d.DS_G?'ok':'');}else{d.CB_G=false;slog('CB-G opened.');}break;
+ case'CB_A':if(!d.CB_A){if(d.ES_A)return minor('Interlock: ES-A is closed — the cable is earthed.');d.CB_A=true;if(!B.cableLive)slog('CB-A closed. The incoming cable is dead, so nothing happens yet.');}else{d.CB_A=false;slog('CB-A opened.');}break;
+ case'BY_A':if(!d.BY_A){d.BY_A=true;if(d.V1==='charging'&&B.txLive){sldTrip('EARLY');return;}slog(B.txLive?'BY-A closed: pre-insertion resistor bypassed.':'BY-A closed — careful: the transformer is not energised yet.',B.txLive?'ok':'warn');}else{d.BY_A=false;slog('BY-A opened — resistor back in circuit.');}break;
+ case'ES_D1':case'ES_D2':if(!d[id]&&B.dcCable)return minor('Interlock: the DC cable is live — no earthing.');d[id]=!d[id];slog(`${LBL[id]} ${d[id]?'closed (earthed)':'opened'}.`);break;
+ case'DS_D1':case'DS_D2':if(d.V1==='deblocked'||d.V2==='deblocked')return minor('Interlock: DC disconnectors are off-load devices. Block the converters before operating them.');d[id]=!d[id];slog(`${LBL[id]} ${d[id]?'closed':'opened'}.`);break;
+ case'V1':if(d.V1==='off')return minor('Deblock inhibited: submodule capacitors not charged. Energise MMC-1 from the AC side first.');if(d.V1==='charging')return minor('Wait: passive charging still in progress.');
+  if(d.V1==='charged'){if(!d.BY_A)return minor('Deblock inhibited: the pre-insertion resistor is still in circuit (close BY-A).');if(d.ES_D1)return minor('Deblock inhibited: DC earth switch ES-D1 is closed.');if(d.DS_D1&&d.ES_D2)return minor('Deblock inhibited: the DC cable is earthed at the offshore end (ES-D2).');
+   d.V1='deblocked';slog('MMC-1 deblocked in DC-voltage control — ramping…');UI.sldBusy=true;sldAnim={k:'udc',from:d.udc,to:320,t:0,dur:3,done:()=>{if(d.DS_D1&&d.DS_D2){d.V2='charged';slog('DC link at ±320 kV. MMC-2 submodules charged from the DC side.','ok');}else slog('±320 kV at the MMC-1 terminals. The cable is not connected to both ends.','warn');}};break;}
+  if(d.V2==='deblocked')return minor('Block MMC-2 first.');d.V1='charged';d.udc=230;if(d.V2==='charged')d.V2='off';slog('MMC-1 blocked — DC side discharged.');break;
+ case'ES_66':if(!d.ES_66&&B.bus)return minor('Interlock: the 66 kV busbar is live.');d.ES_66=!d.ES_66;slog(`ES-66 ${d.ES_66?'closed (earthed)':'opened'}.`);break;
+ case'V2':if(d.V2==='off')return minor('Deblock inhibited: no DC voltage at the offshore converter.');
+  if(d.V2==='charged'){if(d.ES_66){sldTrip('V2E');return;}if(d.CB_N||d.CB_C||d.CB_S)return minor('Programme check: soft-start the converter transformer on its own. Open the feeder breakers, then energise the strings one block at a time.');
+   d.V2='deblocked';slog('MMC-2 deblocked in grid-forming mode — soft-starting T2…');UI.sldBusy=true;sldAnim={k:'u66',from:0,to:66,t:0,dur:2.5,done:()=>slog('Offshore grid formed: 66 kV, 50 Hz, no inrush.','ok')};break;}
+  if(d.CB_N||d.CB_C||d.CB_S)return minor('Open the feeder breakers before blocking MMC-2.');d.V2='charged';d.u66=0;slog('MMC-2 blocked.');break;
+ case'CB_N':case'CB_C':case'CB_S':if(!d[id]){if(d.ES_66)return minor('Interlock: the 66 kV busbar is earthed (ES-66).');d[id]=true;slog(B.bus?`${LBL[id]} closed: 4 strings energised, 20 turbines on auxiliary power.`:`${LBL[id]} closed — but the busbar is dead.`,B.bus?'ok':'');}else{d[id]=false;slog(`${LBL[id]} opened.`);}break;
+ case'REL':if(!(d.CB_N&&d.CB_C&&d.CB_S&&d.V2==='deblocked'&&d.u66>=65.9))return minor('All three feeders must be energised before the turbines are released.');d.REL=true;UI.sldBusy=true;slog('Turbines released — synchronising to the offshore grid…','ok');sldAnim={k:'p',from:0,to:900,t:0,dur:8,done:finishProject};break;}
+ const Af=sldE();
+ if(!B.txLive&&Af.txLive){if(d.BY_A){sldTrip('INRUSH');return;}d.V1='charging';d.udc=0;slog('Converter transformer energised through the pre-insertion resistor. Submodule capacitors charging…');sldAnim={k:'udc',from:0,to:230,t:0,dur:2.6,done:()=>{if(d.V1==='charging'){d.V1='charged';slog('Submodules charged (passive). Charging current has decayed.','ok');}}};}
+ if(B.txLive&&!Af.txLive&&d.V1!=='off'){if(d.V2!=='off'){d.V2='off';d.u66=0;}d.V1='off';d.udc=0;sldAnim=null;UI.sldBusy=false;slog('AC supply removed — the converter has discharged.','warn');}
+ sldRender();}
+function sldTrip(k){const d=S.sld;
+ if(k==='INRUSH'){d.CB_A=false;d.V1='off';d.udc=0;sldPenalty(5,2,'💥 Converter protection trip! With BY-A already closed, the transformer was energised without the pre-insertion resistor: full inrush plus uncontrolled charging of thousands of empty submodule capacitors. CB-A tripped. Inspection: 5 days, €2 M. Open BY-A and try again.');}
+ if(k==='EARLY'){d.CB_A=false;d.V1='off';d.udc=0;sldAnim=null;sldPenalty(4,1.5,'💥 BY-A closed while the capacitors were still charging. The current surge tripped CB-A. 4 days, €1.5 M. Open BY-A, re-energise and wait for CHARGED.');}
+ if(k==='V2E')sldPenalty(2,.5,'💥 MMC-2 deblocked into an earthed busbar (ES-66 closed): instant overcurrent trip. 2 days, €0.5 M.');}
+function sldTick(dt){if(!sldAnim)return;const a=sldAnim,d=S.sld;a.t+=dt/a.dur;const f=clamp(a.t,0,1);const e=f<.5?2*f*f:1-((-2*f+2)**2)/2;d[a.k]=lerp(a.from,a.to,e);
+ if(a.k==='p'){const pr=[25,50,75];pr.forEach(q=>{if(!a['m'+q]&&d.p>=q*9){a['m'+q]=1;slog(`Power order ${q}% — ${Math.round(d.p)} MW, DC current ${(d.p/640).toFixed(2)} kA. All stable.`,'ok');}});}
+ if(f>=1){sldAnim=null;UI.sldBusy=false;if(a.done)a.done();sldRender();}else sldUpd();}
+function sw(x1,x2,y,id,closed,c,flip){const L=x2-x1;const p=flip?x2:x1;const q=flip?x1:x2;const ang=flip?-Math.PI+.6:-.6;const ex=closed?q:p+Math.cos(ang)*L*.95,ey=closed?y:y+Math.sin(ang)*L*.95;
+ return`<line x1="${p}" y1="${y}" x2="${ex}" y2="${ey}" stroke="${c}" stroke-width="4" stroke-linecap="round"/><circle cx="${p}" cy="${y}" r="3.5" fill="${c}"/><circle cx="${q}" cy="${y}" r="3.5" fill="none" stroke="${c}" stroke-width="2"/>`;}
+function dev(id,x,y,w,h,inner,lx,ly){const hint=UI.hintDev.includes(id);return`<g class="dev" data-dev="${id}"><rect class="hit" x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" fill="transparent" rx="6"/>${inner}${hint?`<rect class="ring" x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="8"/>`:''}<text x="${lx??x}" y="${ly??y+h/2+12}" class="dl">${LBL[id]}</text></g>`;}
+function esSym(id,x,y,closed,c,up,left){const s=up?-1:1;const y1=y+18*s,y2=y+44*s;const blade=closed?`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${CL.earth}" stroke-width="4"/>`:`<line x1="${x}" y1="${y2}" x2="${x+16}" y2="${y1+4*s}" stroke="#8fa3ae" stroke-width="4"/>`;
+ return dev(id,x,y+31*s,40,58,`<line x1="${x}" y1="${y}" x2="${x}" y2="${y1}" stroke="${c}" stroke-width="3"/>${blade}<circle cx="${x}" cy="${y1}" r="3" fill="${c}"/><line x1="${x-12}" y1="${y2}" x2="${x+12}" y2="${y2}" stroke="#8fa3ae" stroke-width="3"/><line x1="${x-8}" y1="${y2+5*s}" x2="${x+8}" y2="${y2+5*s}" stroke="#8fa3ae" stroke-width="2"/><line x1="${x-4}" y1="${y2+10*s}" x2="${x+4}" y2="${y2+10*s}" stroke="#8fa3ae" stroke-width="2"/>`,left?x-26:x+24,y+31*s+4);}
+function cbSym(id,x,y,closed,c){return dev(id,x,y,44,56,`<rect x="${x-13}" y="${y-13}" width="26" height="26" fill="${closed?c:'#0e1d26'}" stroke="${c}" stroke-width="3"/>${closed?'':`<line x1="${x-8}" y1="${y+8}" x2="${x+8}" y2="${y-8}" stroke="${c}" stroke-width="2"/>`}`);}
+function valveSym(id,x,y,st,cIn,cOut){const fill={off:'#16252e',charging:'#3a2f12',charged:'#3d3a14',deblocked:'#2c1846'}[st];const lab={off:'BLOCKED · 0 V',charging:'CHARGING…',charged:'CHARGED',deblocked:'DEBLOCKED'}[st];const sc={off:'#8fa3ae',charging:CL.chg,charged:'#ffe36b',deblocked:CL.dc}[st];
+ return dev(id,x,y,78,70,`<rect x="${x-32}" y="${y-27}" width="64" height="54" fill="${fill}" stroke="${sc}" stroke-width="3" rx="2"/><line x1="${x-32}" y1="${y+27}" x2="${x+32}" y2="${y-27}" stroke="${sc}" stroke-width="1.5"/><text x="${x-17}" y="${y-8}" class="sym" fill="${cIn}">~</text><text x="${x+16}" y="${y+18}" class="sym" fill="${cOut}">=</text>${st==='deblocked'?`<rect x="${x-32}" y="${y-27}" width="64" height="54" fill="${CL.dc}" opacity=".18"><animate attributeName="opacity" values=".08;.3;.08" dur="1s" repeatCount="indefinite"/></rect>`:''}`,x,y+50)+`<text x="${x}" y="${y+64}" class="st" fill="${sc}">${lab}</text>`;}
+function txSym(x,y,c1,c2,lab){return`<circle cx="${x-10}" cy="${y}" r="15" fill="none" stroke="${c1}" stroke-width="3"/><circle cx="${x+10}" cy="${y}" r="15" fill="none" stroke="${c2}" stroke-width="3"/><text x="${x}" y="${y+34}" class="dl">${lab}</text>`;}
+function wtgSym(x,y,spin,live){return`<g><line x1="${x}" y1="${y}" x2="${x}" y2="${y-34}" stroke="#dfe6ea" stroke-width="3"/><g class="${spin?'spin':''}"><g transform="translate(${x} ${y-34})">${[0,120,240].map(a=>`<line x1="0" y1="0" x2="0" y2="-20" stroke="#f4f7f8" stroke-width="2.6" stroke-linecap="round" transform="rotate(${a})"/>`).join('')}<circle r="3" fill="${live?'#ff5050':'#9fb0b8'}"/></g></g></g>`;}
+function ln(x1,y1,x2,y2,c,w,dash){return`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w||4}" ${dash?'stroke-dasharray="7 6"':''} stroke-linecap="round"/>`;}
+function dcl(x1,y1,x2,y2,c){const h=y1===y2;return h?ln(x1,y1-4,x2,y2-4,c,3)+ln(x1,y1+4,x2,y2+4,c,3):ln(x1-4,y1,x2-4,y2,c,3)+ln(x1+4,y1,x2+4,y2,c,3);}
+function sldSVG(){const d=S.sld,E=sldE();const Y1=120,Y2=400;
+ const cB=d.DS_G?CL.ac:CL.dead,cC=E.cableLive?CL.ac:(d.ES_G||d.ES_A)?CL.earth:CL.dead,cD=E.txLive?CL.ac:CL.dead,cR=E.txLive&&!d.BY_A?CL.ac:CL.dead;
+ const cG=d.V1==='deblocked'?CL.dc:(d.V1==='charged'||d.V1==='charging')?CL.chg:CL.dead,cH=E.dcCable?CL.dc:(d.ES_D1||d.ES_D2)?CL.earth:CL.dead,cI=E.dcOff?CL.dc:CL.dead,cJ=E.bus?CL.ac:d.ES_66?CL.earth:CL.dead;
+ const fcol=f=>f?CL.ac:CL.dead;
+ let s=`<svg viewBox="0 0 900 560" xmlns="http://www.w3.org/2000/svg" font-family="Rubik,sans-serif"><style>.dl{fill:#dbe7ee;font-size:12px;font-weight:700;text-anchor:middle}.st{font-size:11px;font-weight:700;text-anchor:middle}.sym{font-size:20px;font-weight:700;text-anchor:middle}.zt{fill:#7fa0b2;font-size:12px;font-weight:700;letter-spacing:1px}.nt{fill:#9fb6c3;font-size:11px;text-anchor:middle}</style>
+ <rect x="0" y="0" width="900" height="250" fill="#13261c" opacity=".55"/><rect x="0" y="250" width="900" height="50" fill="#1b4a66" opacity=".55"/><rect x="0" y="300" width="900" height="260" fill="#0f2a3d" opacity=".55"/>
+ <text x="12" y="22" class="zt">ONSHORE</text><text x="12" y="322" class="zt">OFFSHORE</text><text x="450" y="280" class="nt">North Sea · ~${Math.round(RS.km||120)} km subsea</text>
+ ${ln(40,65,40,175,CL.ac,7)}<text x="40" y="52" class="dl">400 kV grid</text>${ln(40,Y1,72,Y1,CL.ac)}
+ ${dev('DS_G',95,Y1,54,48,sw(72,118,Y1,'DS_G',d.DS_G,d.DS_G?CL.ac:CL.dead))}${ln(118,Y1,142,Y1,cB)}${cbSym('CB_G',155,Y1,d.CB_G,d.CB_G?cB:CL.dead)}
+ ${ln(168,Y1,372,Y1,cC)}${esSym('ES_G',205,Y1,d.ES_G,cC)}<text x="272" y="${Y1-14}" class="nt">400 kV AC cable</text>${esSym('ES_A',340,Y1,d.ES_A,cC,false,true)}
+ ${cbSym('CB_A',385,Y1,d.CB_A,d.CB_A?cC:CL.dead)}${ln(398,Y1,420,Y1,cD)}
+ ${dev('BY_A',445,Y1,58,48,sw(420,470,Y1,'BY_A',d.BY_A,d.BY_A?cD:CL.dead),445,Y1-30)}
+ ${ln(420,Y1,420,Y1+40,cR,3)}${ln(470,Y1,470,Y1+40,cR,3)}<polyline points="420,${Y1+40} 427,${Y1+40} 431,${Y1+32} 437,${Y1+48} 443,${Y1+32} 449,${Y1+48} 455,${Y1+32} 461,${Y1+48} 464,${Y1+40} 470,${Y1+40}" fill="none" stroke="${cR}" stroke-width="3"/><text x="445" y="${Y1+66}" class="nt">pre-insertion R</text>
+ ${ln(470,Y1,515,Y1,cD)}${txSym(530,Y1,cD,cD,'T1')}${ln(545,Y1,588,Y1,cD)}
+ ${valveSym('V1',620,Y1,d.V1,cD,cG)}<text x="620" y="${Y1-40}" class="dl">OnCS</text>
+ ${dcl(652,Y1,688,Y1,cG)}${dev('DS_D1',710,Y1,54,48,sw(688,732,Y1-4,'DS_D1',d.DS_D1,d.DS_D1?cG:CL.dead)+sw(688,732,Y1+4,'DS_D1',d.DS_D1,d.DS_D1?cG:CL.dead))}
+ ${dcl(732,Y1,860,Y1,cH)}${esSym('ES_D1',770,Y1+4,d.ES_D1,cH)}<text x="815" y="${Y1-16}" class="nt">±320 kV</text>
+ ${dcl(860,Y1,860,Y2,cH)}${dcl(860,Y2,812,Y2,cH)}${esSym('ES_D2',820,Y2+4,d.ES_D2,cH)}<text x="${872}" y="${(Y1+Y2)/2}" class="nt" transform="rotate(90 872 ${(Y1+Y2)/2})">DC cable pair</text>
+ ${dev('DS_D2',768,Y2,54,48,sw(746,790,Y2-4,'DS_D2',d.DS_D2,d.DS_D2?cH:CL.dead,true)+sw(746,790,Y2+4,'DS_D2',d.DS_D2,d.DS_D2?cH:CL.dead,true))}${dcl(746,Y2,712,Y2,cI)}
+ ${valveSym('V2',680,Y2,d.V2,cJ,cI)}<text x="680" y="${Y2-40}" class="dl">OffCS</text>
+ ${ln(648,Y2,610,Y2,cJ)}${txSym(595,Y2,cJ,cJ,'T2')}${ln(580,Y2,520,Y2,cJ)}
+ ${ln(520,Y2-75,520,Y2+75,cJ,7)}<text x="520" y="${Y2-86}" class="dl">66 kV busbar</text>${ln(520,Y2+60,548,Y2+60,cJ,3)}${esSym('ES_66',548,Y2+60,d.ES_66,cJ)}`;
+ [['CB_N',Y2-55,'N',E.fN],['CB_C',Y2,'C',E.fC],['CB_S',Y2+55,'S',E.fS]].forEach(([id,y,b,live])=>{s+=ln(520,y,478,y,cJ)+cbSym(id,465,y,d[id],d[id]?cJ:CL.dead)+ln(452,y,250,y,fcol(live),3)+`<text x="350" y="${y-8}" class="nt">Block ${b} · 4 strings</text>`+[220,170,120].map(x=>wtgSym(x,y+14,d.REL,live)).join('')+`<text x="80" y="${y+4}" class="nt">×20</text>`;});
+ return s+'</svg>';}
+function sldUpd(){const d=S.sld;$('#rDC').textContent='±'+Math.round(d.udc)+' kV';$('#r66').textContent=d.u66.toFixed(d.u66>=65.9||d.u66===0?0:1)+' kV';$('#rP').textContent=Math.round(d.p)+' MW';$('#rDC').style.color=d.V1==='deblocked'?'#d9a4ff':d.udc>0?'#ffcf70':'';$('#r66').style.color=d.u66>0?'#ff9a6b':'';$('#rP').style.color=d.p>0?'#8ff0a0':'';}
+function sldRender(){const d=S.sld;$('#sldsvg').innerHTML=sldSVG();sldUpd();const cs=curStep();
+ const peek=d.peek;let h=`<div class="sn">Step ${Math.min(cs+1,SLD_STEPS.length)} of ${SLD_STEPS.length}${cs>=SLD_STEPS.length?' · complete':''}</div>`;
+ if(peek)h+='<ol>'+SLD_STEPS.map((s,i)=>`<li class="${s.ok(d)?'ok':i===cs?'cur':''}">${s.t}</li>`).join('')+'</ol>';
+ else h+=`<div style="color:var(--mu);font-size:12px;margin-top:4px">Expert mode: work out the safe energisation sequence from the single-line diagram. Tap switches, breakers and converters to operate them. Use Show programme or Hint if you get stuck.</div>`;
+ $('#sStep').innerHTML=h;$('#sPeek').textContent=peek?'Hide programme':'Show programme';$('#sPTW').classList.toggle('hl',UI.hintDev.includes('PTW'));$('#sREL').classList.toggle('hl',UI.hintDev.includes('REL'));
+ $('#sPTW').textContent=d.PTW?'Permit-to-work board · all permits cancelled ✓':'Permit-to-work board · 14 active permits';$('#sREL').disabled=d.REL;
+ $('#sLog').innerHTML=d.log.map(l=>`<div class="${l.k}">${l.t}</div>`).join('');}
+function openSLD(){if(!TASKS.filter(t=>t.test).every(t=>done(t.id)))return;UI.sldOpen=true;UI.modal=true;UI.prevSpeed=S.speed;S.speed=0;closePanel();UI.hintDev=[];$('#sld').classList.remove('hidden');if(!S.sld.log.length)slog('Energisation readiness confirmed by all parties. You have the switching authority.');sldRender();}
+function closeSLD(){if(UI.sldBusy&&!S.sld.REL)return;UI.sldOpen=false;UI.modal=false;$('#sld').classList.add('hidden');if(S.phase!=='done')setSpeed(UI.prevSpeed||1);}
+$('#sldsvg').addEventListener('click',e=>{const g=e.target.closest('[data-dev]');if(g){UI.hintDev=[];sldClick(g.dataset.dev);}});
+$('#sPTW').onclick=()=>{UI.hintDev=[];sldClick('PTW');};$('#sREL').onclick=()=>{UI.hintDev=[];sldClick('REL');};
+$('#sClose').onclick=closeSLD;
+$('#sPeek').onclick=()=>{if(!S.sld.peek)S.sld.peekUsed=true;S.sld.peek=!S.sld.peek;sldRender();};
+$('#sHint').onclick=()=>{const cs=curStep();if(cs>=SLD_STEPS.length)return;const d=S.sld;let ids=SLD_STEPS[cs].dev.filter(id=>{if(id==='PTW'||id==='REL')return true;if(id.startsWith('ES'))return d[id];if(id==='V1'||id==='V2')return true;return!d[id];});
+ if(cs===4&&d.BY_A)ids=['BY_A'];if(cs===8&&d.V1==='deblocked')ids=[];UI.hintDev=ids;S.hints++;slog('💡 Hint: '+SLD_STEPS[cs].t);sldRender();};
+
+// ================= scoring, end states =================
+function calcScore(){const late=S.day-DEADLINE;const sched=clamp(100-Math.max(0,late)*.25+Math.max(0,-late)*.04,0,100),budget=clamp(50+S.money/6,0,100),hse=clamp(100-S.incidents*12,0,100),qual=clamp(100-S.defects*4-S.sldMinor*2-S.sldPen*10-S.hints*2-(S.sld.peekUsed?5:0),0,100);const tot=(sched+budget+hse+qual)/4;
+ return{burn:Math.round(S.spent*10)/10,late,sched,budget,hse,qual,tot,stars:tot>=90?5:tot>=75?4:tot>=60?3:tot>=40?2:1};}
+function finishProject(){S.phase='done';S.wonDay=S.day;S.score=calcScore();msg('⚡ FIRST POWER! 900 MW flowing from the wind farm to the 400 kV grid.','good');slog('900 MW reached. 72-hour trial run passed. Taking-over certificate signed.','ok');sldRender();save();setTimeout(()=>{closeSLD();focus(30,12,innerWidth<760?.4:.55);confetti();showWin();},1600);}
+const TITLES=['','Lessons learned','Bumpy ride','Solid delivery','Seasoned HVDC pro','Legendary project director'];
+function showWin(){const s=S.score;const late=s.late;modal(`<div class="wt"><span>Link energised!</span></div><div class="mc"><h1>900 MW <span>to shore</span></h1><div class="stars">${'★'.repeat(s.stars)}${'☆'.repeat(5-s.stars)}</div><p><b>${TITLES[s.stars]}</b> — first power on ${fmtDate(S.wonDay)}.</p>
+ <div class="chain"><span>400 kV grid</span>→<span>OnCS</span>→<span>±320 kV DC</span>→<span>OffCS</span>→<span>66 kV array</span>→<span>60 WTG</span></div>
+ <table class="scoreT"><tr><td>Schedule — ${late<=0?Math.abs(late)+' days early':late+' days late'}</td><td>${Math.round(s.sched)}</td></tr><tr><td>Budget — ${fmtM(S.money)} left${S.ld?`, LDs ${fmtM(S.ld)}`:''}</td><td>${Math.round(s.budget)}</td></tr><tr><td>HSE — ${S.incidents} incident(s)</td><td>${Math.round(s.hse)}</td></tr><tr><td>Quality — ${S.defects} defect(s), ${S.sldMinor} interlock stop(s), ${S.sldPen} trip(s), ${S.hints} hint(s)</td><td>${Math.round(s.qual)}</td></tr><tr><td><b>Project score</b></td><td>${Math.round(s.tot)}</td></tr></table>
+ <p>Funds burnt to first power: <b>${fmtM(burnOf())}</b>. The high-score table ranks the lowest burn.</p>
+ ${S.scoreSubmitted?'<p class="small">Your score is on the high-score table ✓</p>':`<div class="hsform"><label for="hsName">Your name for the high-score table</label><div class="row"><input id="hsName" maxlength="20" autocomplete="nickname" value="${esc(lastName())}"><button data-m="submit" style="background:#2f6b3a;min-height:44px">Submit</button></div></div>`}
+ <div class="mbtns"><button data-m="close">Keep watching</button><button data-m="scores-win">🏆 High scores</button><button data-m="new">New project</button></div></div>`);}
+function gameOver(){S.over=true;S.speed=0;save();modal(`<div class="wt"><span>Project cancelled</span></div><div class="mc"><h1>Board pulls the plug</h1><p>The credit line is exhausted at ${fmtM(S.money)}. The board has stopped Nordvind 1.</p><p class="small">Tip: release idle vessels, order equipment in time and plan heavy lifts for the summer weather window.</p><div class="mbtns"><button data-m="new">Try again</button></div></div>`);}
+function modal(h){$('#mbox').innerHTML=h;$('#modal').classList.remove('hidden');UI.modal=true;}
+function closeModal(){$('#modal').classList.add('hidden');UI.modal=false;}
+$('#mbox').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;
+ if(m==='close'){closeModal();if(!S.over)setSpeed(S.phase==='done'?1:(UI.lastSpeed||1));}
+ else if(m==='new'){closeModal();newGame();}else if(m==='cont'){closeModal();S.started=true;setSpeed(1);}else if(m==='start'){closeModal();newGame();}else if(m==='cancel')closeModal();else if(m==='reset'){closeModal();newGame();}
+ else if(m==='scores-intro')showScores('intro');else if(m==='scores-win')showScores('win');else if(m==='submit')submitScore();
+ else if(m.startsWith('tab:')){UI.hsTab=m.slice(4);showScores(UI.hsBack,UI.hsHl);}
+ else if(m==='back'){if(UI.hsBack==='intro')intro(UI.introSaved);else if(UI.hsBack==='win')showWin();else closeModal();}});
+$('#mbox').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='hsName')submitScore();});
+function askNew(){modal(`<div class="wt"><span>New project?</span></div><div class="mc"><p>This discards the current project in this browser.</p><div class="mbtns"><button data-m="cancel">Cancel</button><button data-m="reset" style="background:#8a2d1c">Start over</button></div></div>`);}
+function intro(saved){UI.introSaved=saved;modal(`<div class="wt"><span>Nordvind 1 · project brief</span></div><div class="mc"><h1>HVDC<span>TYCOON</span></h1><div class="copy">© Peter Sjögren</div>
+ <p>FID is taken. You are project director for <b>Nordvind 1</b>: 60 × 15 MW turbines and a <b>±320 kV symmetric-monopole HVDC link</b> to the 400 kV grid. Build both converter stations, lay the cable, install the platform and turbines, test everything and energise before <b>30 September 2030</b>.</p>
+ <div class="chain"><span>400 kV grid</span>→<span>OnCS</span>→<span>DC cables</span>→<span>OffCS</span>→<span>Wind farm</span></div>
+ <ul><li><b>Procure</b> long-lead items now. Transformers take ~20 months.</li><li><b>Route</b>: draw the export cable around the protected reef, then confirm it.</li><li><b>Tap a site</b> to start tasks. Crews do the work; vessels need calm seas.</li><li><b>Energise</b>: pass the tests, then run the switching programme yourself.</li></ul>
+ <p class="small">Fictional project; numbers simplified. Progress is saved in this browser.</p>
+ <div class="mbtns">${saved?`<button data-m="cont" style="background:#2f6b3a">Continue · ${fmtDate(S.day)}</button><button data-m="new">New project</button>`:'<button data-m="start" style="background:#2f6b3a">Start project</button>'}<button data-m="scores-intro">🏆 High scores</button></div></div>`);}
+
+// ================= high scores =================
+// Shared online table: set window.HVDC_ONLINE={url,key} in leaderboard-config.js (see README). Without it, scores stay in this browser.
+const ONLINE=Object.assign({url:'',key:'',table:'hvdc_scores'},window.HVDC_ONLINE||{});
+const ONLINE_ON=()=>!!(ONLINE.url&&ONLINE.key);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LB_KEY='hvdc_tycoon_scores';
+const burnOf=()=>S.score&&S.score.burn!=null?S.score.burn:Math.round(S.spent*10)/10;
+function lastName(){try{return localStorage.getItem('hvdc_tycoon_name')||'';}catch(e){return'';}}
+function lbLocal(){try{const a=JSON.parse(localStorage.getItem(LB_KEY)||'[]');return Array.isArray(a)?a:[];}catch(e){return[];}}
+function lbSaveLocal(e){const a=lbLocal();a.push(e);a.sort((x,y)=>x.burn-y.burn);a.length=Math.min(a.length,25);try{localStorage.setItem(LB_KEY,JSON.stringify(a));}catch(_){}}
+const isoDay=d=>dateOf(d).toISOString().slice(0,10);
+function fmtISO(v){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||''));return m?`${+m[3]} ${MON[+m[2]-1]} ${m[1]}`:'';}
+async function lbReq(path,opt){const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);try{const r=await fetch(ONLINE.url.replace(/\/+$/,'')+'/rest/v1/'+ONLINE.table+path,Object.assign({signal:c.signal},opt));if(!r.ok)throw new Error('HTTP '+r.status);return r;}finally{clearTimeout(t);}}
+async function lbFetch(){const r=await lbReq('?select=name,burn,finish_date,days_late,stars&order=burn.asc&limit=25',{headers:{apikey:ONLINE.key}});const a=await r.json();return(Array.isArray(a)?a:[]).map(x=>({name:x.name,burn:+x.burn,date:x.finish_date,late:x.days_late,stars:x.stars}));}
+async function lbPost(e){await lbReq('',{method:'POST',headers:{apikey:ONLINE.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({name:e.name,burn:e.burn,finish_date:e.date,days_late:e.late,stars:e.stars})});}
+function scoreRows(a,hl){if(!a.length)return'<p class="intro">No finished projects yet. Energise the link to get on the board!</p>';
+ return`<table class="scoreT hs"><tr><th>#</th><th>Name</th><th>Funds burnt</th><th>First power</th><th>★</th></tr>${a.map((e,i)=>{const me=hl&&e.name===hl.name&&Math.abs(+e.burn-hl.burn)<.05;const late=e.late==null||e.late===''?null:+e.late;
+  return`<tr class="${me?'me':''}"><td>${i+1}</td><td>${esc(e.name)}</td><td>${esc(fmtM(+e.burn||0))}</td><td>${esc(fmtISO(e.date))}${late==null||isNaN(late)?'':`<br><small>${late<=0?Math.abs(late)+' d early':late+' d late'}</small>`}</td><td>${'★'.repeat(clamp(Math.round(+e.stars||0),0,5))}</td></tr>`;}).join('')}</table>`;}
+function showScores(back,hl){UI.hsBack=back;UI.hsHl=hl||null;const on=ONLINE_ON();if(!on||!UI.hsTab)UI.hsTab=on?'online':'local';
+ modal(`<div class="wt"><span>High scores</span></div><div class="mc"><p class="intro">Ranked by the least funds burnt to reach first power. Lower is better.</p>${on?`<div class="seg"><button data-m="tab:online" class="${UI.hsTab==='online'?'on':''}">Friends (online)</button><button data-m="tab:local" class="${UI.hsTab==='local'?'on':''}">This device</button></div>`:''}<div id="hsList"></div>${on?'':'<p class="small">Scores are kept in this browser.</p>'}<div class="mbtns"><button data-m="back">${back?'Back':'Close'}</button></div></div>`);fillScores();}
+async function fillScores(){const el=$('#hsList');if(!el)return;if(UI.hsTab!=='online'){el.innerHTML=scoreRows(lbLocal(),UI.hsHl);return;}
+ el.innerHTML='<p class="intro">Loading the online table…</p>';try{const a=await lbFetch();if(el.isConnected)el.innerHTML=scoreRows(a,UI.hsHl);}catch(e){if(el.isConnected)el.innerHTML='<p class="miss">Couldn’t reach the online table. Showing this device instead.</p>'+scoreRows(lbLocal(),UI.hsHl);}}
+let submitting=false;
+async function submitScore(){if(S.scoreSubmitted||submitting||S.phase!=='done')return;submitting=true;const inp=$('#hsName');const name=((inp&&inp.value)||'').trim().slice(0,20)||'Anonymous';try{localStorage.setItem('hvdc_tycoon_name',name);}catch(_){}
+ const e={name,burn:burnOf(),date:isoDay(S.wonDay),late:S.score.late,stars:S.score.stars};lbSaveLocal(e);S.scoreSubmitted=true;save();let fail=false;
+ if(ONLINE_ON()){try{await lbPost(e);}catch(err){fail=true;}}submitting=false;UI.hsTab=ONLINE_ON()&&!fail?'online':'local';showScores('win',e);if(fail)toast('Couldn’t reach the online high-score table — your score is saved on this device.','bad');}
+
+// ================= save/load =================
+const SAVE='hvdc_tycoon_v1';
+function save(){try{localStorage.setItem(SAVE,JSON.stringify(S));}catch(e){}}
+function load(){try{const j=localStorage.getItem(SAVE);if(!j)return null;const s=JSON.parse(j);if(!s||s.v!==1)return null;const b=newState();
+ for(const k in b)if(s[k]===undefined)s[k]=b[k];for(const id in b.tasks)if(!s.tasks[id])s.tasks[id]=b.tasks[id];for(const id in b.items)if(!s.items[id])s.items[id]=b.items[id];for(const k in b.crews)if(s.crews[k]===undefined)s.crews[k]=b.crews[k];s.sld=Object.assign(newSLD(),s.sld||{});return s;}catch(e){return null;}}
+function newGame(){S=newState();S.started=true;A.workers={};A.anims=[];A.confetti=[];routeChanged();refreshStatus();UI.sig='';closePanel();stopRoute();msg('🎉 FID taken — Nordvind 1 is go! Start with Procurement.','good');focus(16,12,innerWidth<760?.55:.8);setSpeed(1);save();}
+addEventListener('visibilitychange',()=>{if(document.hidden&&S.started)save();});
+
+// ================= main loop =================
+let last=performance.now(),acc=0,uiT=0,saveT=0,advT=0;
+const MSPD=[0,3000,1000,330];
+function frame(now){const dtm=Math.min(100,now-last);last=now;const dt=dtm/1000;A.t+=dt;
+ if(S.phase==='done'||S.sld.REL)A.rot+=dt*2.2;
+ if(S.started&&!UI.modal&&!S.over&&S.speed>0){acc+=dtm;const ms=MSPD[S.speed];let n=0;while(acc>=ms&&n<20){acc-=ms;tickDay();n++;}if(n>=20)acc=0;}
+ if(UI.sldOpen)sldTick(dt);
+ draw(dt);
+ uiT+=dtm;if(uiT>200){uiT=0;updTop();renderPanel();}
+ advT+=dtm;if(advT>1000){advT=0;updAdvisor();}
+ saveT+=dtm;if(saveT>15000){saveT=0;if(S.started)save();}
+ requestAnimationFrame(frame);}
+addEventListener('resize',()=>{resize();layoutTop();});resize();layoutTop();
+const saved=load();if(saved){S=saved;}routeChanged();refreshStatus();focus(16,12,innerWidth<760?.55:.8);updTop();S.speed=0;
+intro(!!saved&&saved.started);
+requestAnimationFrame(frame);
+if(location.hash==='#dev')window.HVDC={get S(){return S;},tickDay,startTask,order,hire,fire,autoRoute,confirmRoute,openSLD,sldClick,curStep,TASKS,ITEMS,newGame,get busy(){return UI.sldBusy;},sldTick,openPanel};
+}
+</script>
+</body>
+</html>
